@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>EXIF Studio – Reader</title>
+<style>
+  :root {
+    --bg: #0c0f14;
+    --panel:#121722;
+    --text:#e6eef7;
+    --accent:#4da3ff;
+    --border:#333b4c;
+  }
+  .light {
+    --bg:#fdfdfd;
+    --panel:#ffffff;
+    --text:#1c1e21;
+    --accent:#0077cc;
+    --border:#cfd3db;
+  }
+  body {
+    margin:0; font-family:sans-serif; background:var(--bg); color:var(--text);
+    display:flex; flex-direction:column; height:100vh;
+  }
+  header {
+    padding:0.5em 1em; background:var(--panel); border-bottom:1px solid var(--border);
+    display:flex; justify-content:space-between; align-items:center;
+  }
+  header h1 { margin:0; font-size:1.2em; }
+  header .controls { display:flex; gap:1em; align-items:center; }
+  select, button {
+    background:var(--panel); color:var(--text); border:1px solid var(--border);
+    padding:0.2em 0.5em; border-radius:4px; cursor:pointer;
+  }
+  main {
+    flex:1; display:flex; overflow:hidden;
+  }
+  #preview {
+    flex:1; display:flex; align-items:center; justify-content:center;
+    background:var(--panel); border-right:1px solid var(--border);
+  }
+  #preview img { max-width:100%; max-height:100%; object-fit:contain; }
+  #exifPanel {
+    flex:1; overflow:auto; padding:1em;
+  }
+  table { border-collapse:collapse; width:100%; }
+  td, th { border:1px solid var(--border); padding:0.3em 0.5em; }
+  th { background:var(--panel); text-align:left; }
+</style>
+</head>
+<body>
+<header>
+  <h1 data-i18n="title"></h1>
+  <div class="controls">
+    <select id="langSelect">
+      <option value="de">Deutsch</option>
+      <option value="en">English</option>
+    </select>
+    <button id="themeToggle" data-i18n="theme_auto"></button>
+    <input type="file" id="fileInput" accept="image/*" hidden>
+    <button onclick="document.getElementById('fileInput').click()" data-i18n="choose_file"></button>
+  </div>
+</header>
+<main>
+  <div id="preview"><span data-i18n="drop_here"></span></div>
+  <div id="exifPanel">
+    <h2 data-i18n="exif_data"></h2>
+    <table id="exifTable"></table>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/exifreader@4.15.0/dist/exif-reader.min.js"></script>
+<script>
+const i18n = {
+  de: {
+    title: "EXIF Studio – Reader",
+    theme_auto: "Theme: Auto",
+    theme_light: "Theme: Hell",
+    theme_dark: "Theme: Dunkel",
+    choose_file: "Bild wählen",
+    drop_here: "Bild hier ablegen oder auswählen",
+    exif_data: "EXIF-Daten"
+  },
+  en: {
+    title: "EXIF Studio – Reader",
+    theme_auto: "Theme: Auto",
+    theme_light: "Theme: Light",
+    theme_dark: "Theme: Dark",
+    choose_file: "Choose Image",
+    drop_here: "Drop image here or choose",
+    exif_data: "EXIF Data"
+  }
+};
+
+let themeState = "auto";
+function applyLang(lang) {
+  document.querySelectorAll("[data-i18n]").forEach(el=>{
+    const key=el.dataset.i18n;
+    el.textContent=i18n[lang][key]||key;
+  });
+  document.documentElement.lang=lang;
+  localStorage.setItem("lang",lang);
+}
+function applyTheme(state) {
+  themeState=state;
+  document.documentElement.classList.remove("light");
+  if(state==="light") document.documentElement.classList.add("light");
+  if(state==="auto") {
+    const prefersDark=window.matchMedia("(prefers-color-scheme: dark)").matches;
+    if(!prefersDark) document.documentElement.classList.add("light");
+  }
+  localStorage.setItem("theme",state);
+  updateThemeButton();
+}
+function updateThemeButton(){
+  const lang=document.documentElement.lang;
+  const btn=document.getElementById("themeToggle");
+  btn.textContent=i18n[lang]["theme_"+themeState];
+}
+
+// Initial load
+const savedLang=localStorage.getItem("lang")||navigator.language.slice(0,2);
+applyLang(savedLang in i18n?savedLang:"de");
+document.getElementById("langSelect").value=document.documentElement.lang;
+document.getElementById("langSelect").addEventListener("change",e=>{
+  applyLang(e.target.value); updateThemeButton();
+});
+
+const savedTheme=localStorage.getItem("theme")||"auto";
+applyTheme(savedTheme);
+document.getElementById("themeToggle").onclick=()=>{
+  if(themeState==="auto") applyTheme("light");
+  else if(themeState==="light") applyTheme("dark");
+  else applyTheme("auto");
+};
+
+// File handling
+const fileInput=document.getElementById("fileInput");
+fileInput.addEventListener("change",e=>{
+  if(e.target.files.length) loadImage(e.target.files[0]);
+});
+const preview=document.getElementById("preview");
+preview.addEventListener("dragover",e=>{ e.preventDefault(); preview.style.outline="2px dashed var(--accent)";});
+preview.addEventListener("dragleave",e=>{ e.preventDefault(); preview.style.outline="none";});
+preview.addEventListener("drop",e=>{
+  e.preventDefault(); preview.style.outline="none";
+  if(e.dataTransfer.files.length) loadImage(e.dataTransfer.files[0]);
+});
+
+function loadImage(file){
+  const url=URL.createObjectURL(file);
+  const img=document.createElement("img");
+  img.onload=()=>URL.revokeObjectURL(url);
+  img.src=url;
+  preview.innerHTML=""; preview.appendChild(img);
+
+  file.arrayBuffer().then(buffer=>{
+    try{
+      const tags=ExifReader.load(buffer);
+      renderExif(tags);
+    }catch(err){
+      console.error(err);
+      renderExif({});
+    }
+  });
+}
+
+function renderExif(tags){
+  const table=document.getElementById("exifTable");
+  table.innerHTML="";
+  if(Object.keys(tags).length===0){
+    const row=document.createElement("tr");
+    const td=document.createElement("td");
+    td.colSpan=2; td.textContent="No EXIF found";
+    row.appendChild(td); table.appendChild(row);
+    return;
+  }
+  for(const [tag,value] of Object.entries(tags)){
+    const row=document.createElement("tr");
+    const th=document.createElement("th"); th.textContent=tag;
+    const td=document.createElement("td");
+    if(value?.description) td.textContent=value.description;
+    else if(value?.value) td.textContent=Array.isArray(value.value)? value.value.join(", "): value.value;
+    else td.textContent=String(value);
+    row.appendChild(th); row.appendChild(td);
+    table.appendChild(row);
+  }
+}
+</script>
+</body>
+</html>
