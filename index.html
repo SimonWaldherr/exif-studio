@@ -46,6 +46,19 @@
   table { border-collapse:collapse; width:100%; }
   td, th { border:1px solid var(--border); padding:0.3em 0.5em; }
   th { background:var(--panel); text-align:left; }
+  .toolbox { display:grid; gap:0.5rem; grid-template-columns: 1fr 1fr; margin-bottom:1rem; }
+  .toolbox .full { grid-column: 1 / -1; }
+  .field { display:flex; flex-direction:column; gap:0.25rem; }
+  .row { display:flex; gap:0.5rem; }
+  .hint { color:#8a94a6; font-size:0.9em; }
+  .danger { border-color:#773838; color:#ffd8d8; }
+  .btn { padding:0.4em 0.6em; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text); cursor:pointer; }
+  .btn.primary { border-color: var(--accent); }
+  .btn.warn { border-color:#b36b00; }
+  input[type="text"], input[type="datetime-local"], input[type="number"], select {
+    background:var(--panel); color:var(--text); border:1px solid var(--border);
+    padding:0.3em 0.4em; border-radius:4px;
+  }
 </style>
 </head>
 <body>
@@ -65,11 +78,72 @@
   <div id="preview"><span data-i18n="drop_here"></span></div>
   <div id="exifPanel">
     <h2 data-i18n="exif_data"></h2>
+    <div class="toolbox" id="toolbox">
+      <div class="field full">
+        <button class="btn warn" id="btnStripAll" data-i18n="remove_all_exif"></button>
+        <span class="hint" data-i18n="strip_hint"></span>
+      </div>
+
+      <div class="field full">
+        <strong data-i18n="overwrite_specific"></strong>
+        <span class="hint" id="jpegOnlyHint" data-i18n="note_jpeg_only"></span>
+      </div>
+
+      <div class="field">
+        <label for="dtOriginal" data-i18n="field_datetime"></label>
+        <input id="dtOriginal" type="datetime-local" />
+      </div>
+      <div class="field">
+        <label for="artist" data-i18n="field_artist"></label>
+        <input id="artist" type="text" placeholder="" />
+      </div>
+
+      <div class="field">
+        <label for="make" data-i18n="field_make"></label>
+        <input id="make" type="text" placeholder="" />
+      </div>
+      <div class="field">
+        <label for="model" data-i18n="field_model"></label>
+        <input id="model" type="text" placeholder="" />
+      </div>
+
+      <div class="field">
+        <label for="lat" data-i18n="field_gpslat"></label>
+        <input id="lat" type="number" step="0.000001" min="-90" max="90" placeholder="" />
+      </div>
+      <div class="field">
+        <label for="lon" data-i18n="field_gpslon"></label>
+        <input id="lon" type="number" step="0.000001" min="-180" max="180" placeholder="" />
+      </div>
+
+      <div class="field">
+        <label for="orientation" data-i18n="field_orientation"></label>
+        <select id="orientation">
+          <option value="">—</option>
+          <option value="1">1 - Normal</option>
+          <option value="3">3 - 180°</option>
+          <option value="6">6 - 90° CW</option>
+          <option value="8">8 - 90° CCW</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="copyright" data-i18n="field_copyright"></label>
+        <input id="copyright" type="text" placeholder="" />
+      </div>
+
+      <div class="field full">
+        <div class="row">
+          <button class="btn primary" id="btnApplyOverwrite" data-i18n="apply_overwrite"></button>
+          <button class="btn" id="btnDownloadStripped" data-i18n="download_stripped"></button>
+        </div>
+      </div>
+    </div>
     <table id="exifTable"></table>
   </div>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/exifreader@4.15.0/dist/exif-reader.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/piexifjs@1.0.6/piexif.min.js"></script>
 <script>
 const i18n = {
   de: {
@@ -79,7 +153,22 @@ const i18n = {
     theme_dark: "Theme: Dunkel",
     choose_file: "Bild wählen",
     drop_here: "Bild hier ablegen oder auswählen",
-    exif_data: "EXIF-Daten"
+    exif_data: "EXIF-Daten",
+    remove_all_exif: "Alle EXIF-Daten entfernen & herunterladen",
+    overwrite_specific: "Bestimmte Daten überschreiben (nur JPEG)",
+    apply_overwrite: "Überschreiben & herunterladen",
+    download_stripped: "Ohne Metadaten herunterladen",
+    field_datetime: "Aufnahmedatum (EXIF DateTimeOriginal)",
+    field_artist: "Künstler/Autor (Artist)",
+    field_copyright: "Copyright",
+    field_make: "Kamerahersteller (Make)",
+    field_model: "Kameramodell (Model)",
+    field_orientation: "Ausrichtung (Orientation)",
+    field_gpslat: "GPS Breite (Latitude)",
+    field_gpslon: "GPS Länge (Longitude)",
+    note_jpeg_only: "Hinweis: Überschreiben funktioniert nur bei JPEGs.",
+    strip_hint: "Tipp: Für alle Formate möglich, wird ggf. neu kodiert.",
+    no_exif_found: "Keine EXIF-Daten gefunden"
   },
   en: {
     title: "EXIF Studio – Reader",
@@ -88,7 +177,22 @@ const i18n = {
     theme_dark: "Theme: Dark",
     choose_file: "Choose Image",
     drop_here: "Drop image here or choose",
-    exif_data: "EXIF Data"
+    exif_data: "EXIF Data",
+    remove_all_exif: "Remove all EXIF & download",
+    overwrite_specific: "Overwrite specific fields (JPEG only)",
+    apply_overwrite: "Apply overwrite & download",
+    download_stripped: "Download without metadata",
+    field_datetime: "Capture date (EXIF DateTimeOriginal)",
+    field_artist: "Artist/Author",
+    field_copyright: "Copyright",
+    field_make: "Camera Make",
+    field_model: "Camera Model",
+    field_orientation: "Orientation",
+    field_gpslat: "GPS Latitude",
+    field_gpslon: "GPS Longitude",
+    note_jpeg_only: "Note: Overwrite works for JPEG only.",
+    strip_hint: "Tip: Works for all formats by re-encoding if needed.",
+    no_exif_found: "No EXIF found"
   }
 };
 
@@ -148,6 +252,9 @@ preview.addEventListener("drop",e=>{
 });
 
 function loadImage(file){
+  currentFile=file;
+  currentMime=file.type||"";
+  currentName=file.name||"image";
   const url=URL.createObjectURL(file);
   const img=document.createElement("img");
   img.onload=()=>URL.revokeObjectURL(url);
@@ -163,6 +270,10 @@ function loadImage(file){
       renderExif({});
     }
   });
+
+  const fr=new FileReader();
+  fr.onload=()=>{ currentDataURL=fr.result; updateOverwriteUiState(); };
+  fr.readAsDataURL(file);
 }
 
 function renderExif(tags){
@@ -171,7 +282,7 @@ function renderExif(tags){
   if(Object.keys(tags).length===0){
     const row=document.createElement("tr");
     const td=document.createElement("td");
-    td.colSpan=2; td.textContent="No EXIF found";
+  td.colSpan=2; td.textContent=i18n[document.documentElement.lang].no_exif_found;
     row.appendChild(td); table.appendChild(row);
     return;
   }
@@ -186,6 +297,163 @@ function renderExif(tags){
     table.appendChild(row);
   }
 }
+
+// State for editing/writing
+let currentFile=null;
+let currentDataURL=null; // data URL for JPEG piexif operations
+let currentMime="";
+let currentName="image";
+
+function updateOverwriteUiState(){
+  const isJpeg = /^image\/(jpe?g)$/i.test(currentMime) || (typeof currentDataURL==="string" && currentDataURL.startsWith("data:image/jpeg"));
+  document.getElementById("btnApplyOverwrite").disabled = !isJpeg;
+  document.getElementById("jpegOnlyHint").style.opacity = isJpeg?0.6:1;
+}
+
+function downloadDataURL(dataURL, filename){
+  const a=document.createElement('a');
+  a.href=dataURL; a.download=filename; document.body.appendChild(a); a.click(); a.remove();
+}
+
+function dataURLToBlob(dataURL){
+  const arr=dataURL.split(',');
+  const mime=arr[0].match(/:(.*?);/)[1];
+  const bstr=atob(arr[1]);
+  let n=bstr.length; const u8=new Uint8Array(n);
+  while(n--){ u8[n]=bstr.charCodeAt(n); }
+  return new Blob([u8],{type:mime});
+}
+
+function canvasReencode(imgEl, mimeDesired){
+  const c=document.createElement('canvas');
+  const w=imgEl.naturalWidth||imgEl.width; const h=imgEl.naturalHeight||imgEl.height;
+  c.width=w; c.height=h;
+  const ctx=c.getContext('2d');
+  ctx.drawImage(imgEl,0,0,w,h);
+  try {
+    return c.toDataURL(mimeDesired||currentMime||'image/jpeg', 0.92);
+  } catch (e) {
+    return c.toDataURL('image/jpeg', 0.92);
+  }
+}
+
+function toExifDateTimeLocal(dtLocal){
+  if(!dtLocal) return null;
+  // dtLocal like "2025-08-21T12:34"
+  const [d,t]=dtLocal.split('T');
+  if(!d||!t) return null;
+  const [Y,M,D]=d.split('-');
+  const [h,m]=t.split(':');
+  const s='00';
+  return `${Y}:${M}:${D} ${h}:${m}:${s}`;
+}
+
+function decimalToDmsRational(dec){
+  if(dec==null || dec==="") return null;
+  const abs=Math.abs(Number(dec));
+  const deg=Math.floor(abs);
+  const minFloat=(abs-deg)*60;
+  const min=Math.floor(minFloat);
+  const sec=(minFloat-min)*60;
+  const secNum=Math.round(sec*100);
+  return [ [deg,1],[min,1],[secNum,100] ];
+}
+
+// Button actions
+document.getElementById('btnStripAll').addEventListener('click', async ()=>{
+  if(!preview.querySelector('img')) return;
+  const img=preview.querySelector('img');
+  let outDataURL;
+  const isJpeg = currentDataURL && typeof piexif!=='undefined' && currentDataURL.startsWith('data:image/jpeg');
+  if(isJpeg){
+    try {
+      outDataURL = piexif.remove(currentDataURL);
+    } catch(e){
+      console.warn('piexif remove failed, fallback to canvas', e);
+      outDataURL = canvasReencode(img, currentMime);
+    }
+  } else {
+    outDataURL = canvasReencode(img, currentMime);
+  }
+  const suffix = isJpeg? '-clean.jpg' : (currentMime.split('/')[1]||'png');
+  const filename = (currentName?.replace(/\.[^.]+$/, '')||'image') + (isJpeg?'-clean.jpg':`-clean.${suffix}`);
+  downloadDataURL(outDataURL, filename);
+
+  // Update EXIF view from result
+  try {
+    const ab=await dataURLToBlob(outDataURL).arrayBuffer();
+    const tags=ExifReader.load(ab);
+    renderExif(tags);
+  } catch {}
+});
+
+document.getElementById('btnDownloadStripped').addEventListener('click', ()=>{
+  const img=preview.querySelector('img'); if(!img) return;
+  const out=canvasReencode(img, currentMime);
+  const ext=(currentMime.split('/')[1]||'jpg').replace('jpeg','jpg');
+  const filename=(currentName?.replace(/\.[^.]+$/, '')||'image')+`-no-meta.${ext}`;
+  downloadDataURL(out, filename);
+});
+
+document.getElementById('btnApplyOverwrite').addEventListener('click', async ()=>{
+  if(!currentDataURL || !currentDataURL.startsWith('data:image/jpeg')) return;
+  try {
+    const exifObj = piexif.load(currentDataURL);
+    const zeroth = exifObj['0th'] || {}; // IFD0
+    const exif = exifObj['Exif'] || {};
+    const gps = exifObj['GPS'] || {};
+
+    const dtLocal = document.getElementById('dtOriginal').value;
+    const artist = document.getElementById('artist').value;
+    const make = document.getElementById('make').value;
+    const model = document.getElementById('model').value;
+    const cr = document.getElementById('copyright').value;
+    const lat = document.getElementById('lat').value;
+    const lon = document.getElementById('lon').value;
+    const orient = document.getElementById('orientation').value;
+
+    if(dtLocal){
+      const dt = toExifDateTimeLocal(dtLocal);
+      if(dt){
+        exif[piexif.ExifIFD.DateTimeOriginal] = dt;
+        exif[piexif.ExifIFD.DateTimeDigitized] = dt;
+        zeroth[piexif.ImageIFD.DateTime] = dt;
+      }
+    }
+    if(artist) zeroth[piexif.ImageIFD.Artist] = artist;
+    if(make) zeroth[piexif.ImageIFD.Make] = make;
+    if(model) zeroth[piexif.ImageIFD.Model] = model;
+    if(cr) zeroth[piexif.ImageIFD.Copyright] = cr;
+    if(orient) zeroth[piexif.ImageIFD.Orientation] = parseInt(orient,10);
+
+    if(lat!=='' && lon!==''){
+      const latNum = Number(lat); const lonNum = Number(lon);
+      const latRef = latNum>=0? 'N':'S';
+      const lonRef = lonNum>=0? 'E':'W';
+      gps[piexif.GPSIFD.GPSLatitudeRef] = latRef;
+      gps[piexif.GPSIFD.GPSLongitudeRef] = lonRef;
+      gps[piexif.GPSIFD.GPSLatitude] = decimalToDmsRational(latNum);
+      gps[piexif.GPSIFD.GPSLongitude] = decimalToDmsRational(lonNum);
+    }
+
+    exifObj['0th']=zeroth; exifObj['Exif']=exif; exifObj['GPS']=gps;
+    const exifBytes = piexif.dump(exifObj);
+    const newDataURL = piexif.insert(exifBytes, currentDataURL);
+
+    const outName=(currentName?.replace(/\.[^.]+$/, '')||'image')+'-exif.jpg';
+    downloadDataURL(newDataURL, outName);
+
+    // Update preview and EXIF table
+    const img=preview.querySelector('img'); if(img){ img.src=newDataURL; }
+    try{
+      const ab=await dataURLToBlob(newDataURL).arrayBuffer();
+      const tags=ExifReader.load(ab); renderExif(tags);
+      currentDataURL=newDataURL; currentMime='image/jpeg';
+    }catch{}
+  } catch (e){
+    console.error('Overwrite failed', e);
+  }
+});
 </script>
 </body>
 </html>
