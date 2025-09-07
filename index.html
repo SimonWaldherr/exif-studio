@@ -5,6 +5,14 @@
 <title>EXIF Studio – Reader</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c0f14">
+
+<!-- Leaflet (OpenStreetMap) -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<!-- QR Code generator -->
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+
 <style>
   :root {
     --bg: #0c0f14;
@@ -41,7 +49,7 @@
     flex:1; display:flex; align-items:center; justify-content:center;
     background:var(--panel); border-right:1px solid var(--border);
   }
-  #preview img { max-width:100%; max-height:100%; object-fit:contain; }
+  #preview img { max-width:100%; max-height:100%; object-fit:contain; transition:filter .12s ease; }
   #exifPanel {
     flex:1; overflow:auto; padding:1em;
   }
@@ -57,15 +65,21 @@
   .btn { padding:0.4em 0.6em; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text); cursor:pointer; }
   .btn.primary { border-color: var(--accent); }
   .btn.warn { border-color:#b36b00; }
-  input[type="text"], input[type="datetime-local"], input[type="number"], select, input[type="range"] {
+  input[type="text"], input[type="datetime-local"], input[type="number"], select, input[type="range"], textarea {
     background:var(--panel); color:var(--text); border:1px solid var(--border);
     padding:0.3em 0.4em; border-radius:4px;
   }
+  textarea { min-height:64px; resize:vertical; }
   #fileList { font-size:0.9em; color:#9aa4b3; margin-top:0.25rem; display:flex; gap:6px; flex-wrap:wrap; }
   .file-item { border:1px solid var(--border); background:var(--panel); color:var(--text); padding:0.2em 0.5em; border-radius:4px; cursor:pointer; }
   .file-item.active { border-color:var(--accent); color:var(--accent); }
   .editable { background: transparent; }
   .editable[contenteditable="true"] { outline: 1px dashed var(--accent); }
+
+  /* OSM map box */
+  #mapWrap { border:1px solid var(--border); border-radius:6px; overflow:hidden; background:var(--panel); }
+  #map { width:100%; height:220px; }
+  .two-col { display:grid; grid-template-columns: 1fr 1fr; gap:0.5rem; }
 </style>
 </head>
 <body>
@@ -123,6 +137,20 @@
         <input id="lon" type="number" step="0.000001" min="-180" max="180" placeholder="" />
       </div>
 
+      <!-- OpenStreetMap block -->
+      <div class="field full" id="mapWrap">
+        <div style="display:flex; align-items:center; justify-content:space-between; padding:0.4rem 0.5rem;">
+          <strong>OpenStreetMap</strong>
+          <span class="hint" data-i18n="map_hint"></span>
+        </div>
+        <div id="map"></div>
+        <div class="row" style="padding:0.4rem 0.5rem;">
+          <button class="btn" id="btnCenterMap" data-i18n="map_center_from_inputs"></button>
+          <button class="btn" id="btnUseMap" data-i18n="map_use_marker"></button>
+          <span class="hint" style="margin-left:auto;"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></span>
+        </div>
+      </div>
+
       <div class="field">
         <label for="orientation" data-i18n="field_orientation"></label>
         <select id="orientation">
@@ -142,6 +170,33 @@
         <div class="row">
           <button class="btn primary" id="btnApplyOverwrite" data-i18n="apply_overwrite"></button>
           <button class="btn" id="btnDownloadStripped" data-i18n="download_stripped"></button>
+        </div>
+      </div>
+
+      <!-- Minimal edits -->
+      <div class="field full">
+        <hr />
+        <strong data-i18n="edits_title"></strong>
+        <div class="two-col">
+          <div class="field">
+            <label for="edBrightness" data-i18n="ed_brightness"></label>
+            <input id="edBrightness" type="range" min="0" max="2" step="0.01" value="1" />
+          </div>
+          <div class="field">
+            <label for="edContrast" data-i18n="ed_contrast"></label>
+            <input id="edContrast" type="range" min="0" max="2" step="0.01" value="1" />
+          </div>
+          <div class="field">
+            <label for="edSaturation" data-i18n="ed_saturation"></label>
+            <input id="edSaturation" type="range" min="0" max="2" step="0.01" value="1" />
+          </div>
+          <div class="field">
+            <label for="edHue" data-i18n="ed_hue"></label>
+            <input id="edHue" type="range" min="0" max="360" step="1" value="0" />
+          </div>
+        </div>
+        <div class="row" style="margin-top:0.25rem;">
+          <button class="btn" id="btnResetEdits" data-i18n="ed_reset"></button>
         </div>
       </div>
 
@@ -172,6 +227,48 @@
       </div>
       <div class="field full">
         <label><input type="checkbox" id="rotatePixels"> <span data-i18n="field_rotate_pixels"></span></label>
+      </div>
+
+      <!-- QR watermark -->
+      <div class="field full">
+        <hr />
+        <strong data-i18n="qr_title"></strong>
+      </div>
+      <div class="field full">
+        <label><input type="checkbox" id="qrEnable"> <span data-i18n="qr_enable"></span></label>
+        <span class="hint" data-i18n="qr_hint"></span>
+      </div>
+      <div class="field">
+        <label for="qrMode" data-i18n="qr_mode"></label>
+        <select id="qrMode">
+          <option value="manual" data-i18n="qr_mode_manual"></option>
+          <option value="auto" data-i18n="qr_mode_auto"></option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="qrText" data-i18n="qr_text"></label>
+        <textarea id="qrText" placeholder="https://photos.app.goo.gl/..."></textarea>
+      </div>
+      <div class="field">
+        <label for="qrCorner" data-i18n="qr_corner"></label>
+        <select id="qrCorner">
+          <option value="br" data-i18n="qr_corner_br"></option>
+          <option value="bl" data-i18n="qr_corner_bl"></option>
+          <option value="tr" data-i18n="qr_corner_tr"></option>
+          <option value="tl" data-i18n="qr_corner_tl"></option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="qrSize" data-i18n="qr_size"></label>
+        <input id="qrSize" type="range" min="6" max="35" step="1" value="18" />
+      </div>
+      <div class="field">
+        <label for="qrMargin" data-i18n="qr_margin"></label>
+        <input id="qrMargin" type="range" min="0" max="60" step="1" value="12" />
+      </div>
+      <div class="field">
+        <label for="qrOpacity" data-i18n="qr_opacity"></label>
+        <input id="qrOpacity" type="range" min="0.3" max="1" step="0.01" value="0.92" />
       </div>
 
       <div class="field full">
@@ -251,23 +348,53 @@ const i18n = {
     field_gpslon: "GPS Länge (Longitude)",
     note_jpeg_only: "Hinweis: Überschreiben funktioniert nur bei JPEGs.",
     strip_hint: "Tipp: Für alle Formate möglich, wird ggf. neu kodiert.",
-  no_exif_found: "Keine EXIF-Daten gefunden",
-  export_options: "Export-Optionen",
-  field_format: "Ziel-Format",
-  field_quality: "Qualität (JPEG/WebP)",
-  field_maxw: "Max. Breite (px)",
-  field_maxh: "Max. Höhe (px)",
-  field_rotate_pixels: "Pixel gemäß Orientation drehen und Orientation auf 1 setzen",
-  selective_remove: "Selektives Entfernen",
-  strip_all: "Alle Metadaten entfernen (überschreibt Selektiv-Optionen)",
-  batch_title: "Batch-Verarbeitung",
-  btn_export_current: "Aktuelles Bild exportieren",
-  btn_export_batch: "Alle exportieren (ZIP)",
-  inline_edit: "Inline-Edit-Modus im EXIF-Table aktivieren",
-  inline_edit_hint: "Klicke Werte (Artist/Make/Model/Copyright/DateTimeOriginal/Orientation), ändere sie und exportiere als JPEG.",
-  fmt_original: "Original",
-  btn_prev: "Zurück",
-  btn_next: "Weiter"
+    no_exif_found: "Keine EXIF-Daten gefunden",
+    export_options: "Export-Optionen",
+    field_format: "Ziel-Format",
+    field_quality: "Qualität (JPEG/WebP)",
+    field_maxw: "Max. Breite (px)",
+    field_maxh: "Max. Höhe (px)",
+    field_rotate_pixels: "Pixel gemäß Orientation drehen und Orientation auf 1 setzen",
+    selective_remove: "Selektives Entfernen",
+    strip_all: "Alle Metadaten entfernen (überschreibt Selektiv-Optionen)",
+    batch_title: "Batch-Verarbeitung",
+    btn_export_current: "Aktuelles Bild exportieren",
+    btn_export_batch: "Alle exportieren (ZIP)",
+    inline_edit: "Inline-Edit-Modus im EXIF-Table aktivieren",
+    inline_edit_hint: "Klicke Werte (Artist/Make/Model/Copyright/DateTimeOriginal/Orientation), ändere sie und exportiere als JPEG.",
+    fmt_original: "Original",
+    btn_prev: "Zurück",
+    btn_next: "Weiter",
+
+    // Edits
+    edits_title: "Einfache Bearbeitung",
+    ed_brightness: "Helligkeit",
+    ed_contrast: "Kontrast",
+    ed_saturation: "Sättigung",
+    ed_hue: "Farbton (°)",
+    ed_reset: "Zurücksetzen",
+
+    // Map
+    map_hint: "Klick/Drag auf Karte: Marker setzen & verschieben.",
+    map_center_from_inputs: "Karte auf Lat/Lon zentrieren",
+    map_use_marker: "Marker → Felder übernehmen",
+
+    // QR
+    qr_title: "QR-Wasserzeichen",
+    qr_enable: "QR in das exportierte Bild einbetten",
+    qr_hint: "Manuell: z.B. Link zu einer Galerie. Auto: wichtige EXIF-Daten werden kodiert.",
+    qr_mode: "Inhalt",
+    qr_mode_manual: "Manuell (Text/Link)",
+    qr_mode_auto: "Automatisch (aus EXIF)",
+    qr_text: "Manueller Inhalt (Text/URL)",
+    qr_corner: "Position",
+    qr_corner_br: "Unten rechts",
+    qr_corner_bl: "Unten links",
+    qr_corner_tr: "Oben rechts",
+    qr_corner_tl: "Oben links",
+    qr_size: "Größe (% der kurzen Kante)",
+    qr_margin: "Abstand zum Rand (px)",
+    qr_opacity: "Deckkraft"
   },
   en: {
     title: "EXIF Studio – Reader",
@@ -291,23 +418,53 @@ const i18n = {
     field_gpslon: "GPS Longitude",
     note_jpeg_only: "Note: Overwrite works for JPEG only.",
     strip_hint: "Tip: Works for all formats by re-encoding if needed.",
-  no_exif_found: "No EXIF found",
-  export_options: "Export Options",
-  field_format: "Target format",
-  field_quality: "Quality (JPEG/WebP)",
-  field_maxw: "Max width (px)",
-  field_maxh: "Max height (px)",
-  field_rotate_pixels: "Rotate pixels by orientation and set orientation to 1",
-  selective_remove: "Selective removal",
-  strip_all: "Remove all metadata (overrides selective)",
-  batch_title: "Batch processing",
-  btn_export_current: "Export current image",
-  btn_export_batch: "Export all (ZIP)",
-  inline_edit: "Enable inline edit mode in EXIF table",
-  inline_edit_hint: "Click values (Artist/Make/Model/Copyright/DateTimeOriginal/Orientation), edit them, then export as JPEG.",
-  fmt_original: "Original",
-  btn_prev: "Previous",
-  btn_next: "Next"
+    no_exif_found: "No EXIF found",
+    export_options: "Export Options",
+    field_format: "Target format",
+    field_quality: "Quality (JPEG/WebP)",
+    field_maxw: "Max width (px)",
+    field_maxh: "Max height (px)",
+    field_rotate_pixels: "Rotate pixels by orientation and set orientation to 1",
+    selective_remove: "Selective removal",
+    strip_all: "Remove all metadata (overrides selective)",
+    batch_title: "Batch processing",
+    btn_export_current: "Export current image",
+    btn_export_batch: "Export all (ZIP)",
+    inline_edit: "Enable inline edit mode in EXIF table",
+    inline_edit_hint: "Click values (Artist/Make/Model/Copyright/DateTimeOriginal/Orientation), edit them, then export as JPEG.",
+    fmt_original: "Original",
+    btn_prev: "Previous",
+    btn_next: "Next",
+
+    // Edits
+    edits_title: "Simple Edits",
+    ed_brightness: "Brightness",
+    ed_contrast: "Contrast",
+    ed_saturation: "Saturation",
+    ed_hue: "Hue (°)",
+    ed_reset: "Reset",
+
+    // Map
+    map_hint: "Click/drag map: set & move marker.",
+    map_center_from_inputs: "Center map from inputs",
+    map_use_marker: "Use marker → inputs",
+
+    // QR
+    qr_title: "QR Watermark",
+    qr_enable: "Embed QR into exported image",
+    qr_hint: "Manual: paste a link. Auto: encodes key EXIF fields.",
+    qr_mode: "Content",
+    qr_mode_manual: "Manual (text/link)",
+    qr_mode_auto: "Automatic (from EXIF)",
+    qr_text: "Manual content (text/URL)",
+    qr_corner: "Position",
+    qr_corner_br: "Bottom right",
+    qr_corner_bl: "Bottom left",
+    qr_corner_tr: "Top right",
+    qr_corner_tl: "Top left",
+    qr_size: "Size (% of short edge)",
+    qr_margin: "Margin from edge (px)",
+    qr_opacity: "Opacity"
   }
 };
 
@@ -376,6 +533,7 @@ preview.addEventListener("drop",e=>{
   }
 });
 
+let lastExifTags = {};
 function loadImage(file){
   currentFile=file;
   currentMime=file.type||"";
@@ -385,16 +543,22 @@ function loadImage(file){
   img.onload=()=>URL.revokeObjectURL(url);
   img.src=url;
   preview.innerHTML=""; preview.appendChild(img);
+  applyPreviewFilter();
 
   file.arrayBuffer().then(buffer=>{
     try{
       const tags=ExifReader.load(buffer);
+      lastExifTags = tags || {};
       renderExif(tags);
-  currentOrientation = Number(tags?.Orientation?.value || tags?.Orientation?.description) || 1;
+      currentOrientation = Number(tags?.Orientation?.value || tags?.Orientation?.description) || 1;
+      //tryFillGpsInputsFromTags(tags);
+      //mapCenterFromInputs();
+      presetFormFromTags(tags);
     }catch(err){
       console.error(err);
       renderExif({});
-  currentOrientation = 1;
+      currentOrientation = 1;
+      lastExifTags = {};
     }
   });
 
@@ -409,7 +573,7 @@ function renderExif(tags){
   if(Object.keys(tags).length===0){
     const row=document.createElement("tr");
     const td=document.createElement("td");
-  td.colSpan=2; td.textContent=i18n[document.documentElement.lang].no_exif_found;
+    td.colSpan=2; td.textContent=i18n[document.documentElement.lang].no_exif_found;
     row.appendChild(td); table.appendChild(row);
     return;
   }
@@ -450,6 +614,86 @@ let currentOrientation=1;
 let selectedFiles=[];
 let currentIndex=0;
 
+// Map state
+let map=null, mapMarker=null;
+function initMap(){
+  if(map) return;
+  map = L.map('map', { zoomControl:true, attributionControl:true }).setView([0,0], 2);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+  map.on('click', (e)=>{
+    setMarker(e.latlng.lat, e.latlng.lng);
+  });
+  // if container was hidden/zero height at first paint, fix sizing:
+  setTimeout(()=> map.invalidateSize(), 150);
+}
+function setMarker(lat, lon){
+  initMap();
+  if(!mapMarker){
+    mapMarker = L.marker([lat,lon], {draggable:true}).addTo(map);
+    mapMarker.on('dragend', ()=>{
+      const ll = mapMarker.getLatLng();
+      document.getElementById('lat').value = ll.lat.toFixed(6);
+      document.getElementById('lon').value = ll.lng.toFixed(6);
+    });
+  } else {
+    mapMarker.setLatLng([lat,lon]);
+  }
+  map.setView([lat,lon], Math.max(map.getZoom(), 13));
+}
+function mapCenterFromInputs(){
+  initMap();
+  const lat = parseFloat(document.getElementById('lat').value);
+  const lon = parseFloat(document.getElementById('lon').value);
+  if(!isNaN(lat) && !isNaN(lon)){
+    setMarker(lat, lon);
+  } else {
+    map.setView([0,0], 2);
+  }
+}
+function tryFillGpsInputsFromTags(tags){
+  const latEl = document.getElementById('lat');
+  const lonEl = document.getElementById('lon');
+  const already = (latEl.value!=='' || lonEl.value!=='');
+  if(already) return;
+
+  const latArr = tags?.GPSLatitude?.value;
+  const lonArr = tags?.GPSLongitude?.value;
+  const latRef = tags?.GPSLatitudeRef?.value;
+  const lonRef = tags?.GPSLongitudeRef?.value;
+  if(Array.isArray(latArr) && Array.isArray(lonArr)){
+    const lat = dmsToDecimalFromExifReader(latArr, latRef);
+    const lon = dmsToDecimalFromExifReader(lonArr, lonRef);
+    if(!isNaN(lat) && !isNaN(lon)){
+      latEl.value = lat.toFixed(6);
+      lonEl.value = lon.toFixed(6);
+    }
+  }
+}
+function dmsToDecimalFromExifReader(arr, ref){
+  // arr typically like [deg, min, sec] (numbers)
+  const deg = Number(arr[0]||0), min=Number(arr[1]||0), sec=Number(arr[2]||0);
+  let dec = deg + (min/60) + (sec/3600);
+  if(ref && (String(ref).toUpperCase()==='S' || String(ref).toUpperCase()==='W')) dec = -dec;
+  return dec;
+}
+document.getElementById('btnCenterMap').addEventListener('click', mapCenterFromInputs);
+document.getElementById('btnUseMap').addEventListener('click', ()=>{
+  if(mapMarker){
+    const ll = mapMarker.getLatLng();
+    document.getElementById('lat').value = ll.lat.toFixed(6);
+    document.getElementById('lon').value = ll.lng.toFixed(6);
+  }
+});
+['lat','lon'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', mapCenterFromInputs);
+  document.getElementById(id).addEventListener('blur', mapCenterFromInputs);
+});
+initMap();
+
+// UI state toggles
 function updateOverwriteUiState(){
   const isJpeg = /^image\/(jpe?g)$/i.test(currentMime) || (typeof currentDataURL==="string" && currentDataURL.startsWith("data:image/jpeg"));
   document.getElementById("btnApplyOverwrite").disabled = !isJpeg;
@@ -470,7 +714,90 @@ function dataURLToBlob(dataURL){
   return new Blob([u8],{type:mime});
 }
 
-function canvasReencode(imgEl, mimeDesired){
+// Edits preview and filter building
+function buildFilterString(){
+  const b = parseFloat(document.getElementById('edBrightness').value)||1;
+  const c = parseFloat(document.getElementById('edContrast').value)||1;
+  const s = parseFloat(document.getElementById('edSaturation').value)||1;
+  const h = parseFloat(document.getElementById('edHue').value)||0;
+  return `brightness(${b}) contrast(${c}) saturate(${s}) hue-rotate(${h}deg)`;
+}
+function applyPreviewFilter(){
+  const img=preview.querySelector('img');
+  if(!img) return;
+  img.style.filter = buildFilterString();
+}
+['edBrightness','edContrast','edSaturation','edHue'].forEach(id=>{
+  document.getElementById(id).addEventListener('input', applyPreviewFilter);
+});
+document.getElementById('btnResetEdits').addEventListener('click', ()=>{
+  document.getElementById('edBrightness').value = 1;
+  document.getElementById('edContrast').value = 1;
+  document.getElementById('edSaturation').value = 1;
+  document.getElementById('edHue').value = 0;
+  applyPreviewFilter();
+});
+
+// QR helpers
+function getAutoQRContent(tags){
+  const get = (k)=> (tags?.[k]?.description ?? tags?.[k]?.value ?? null);
+  const exif = {
+    DateTimeOriginal: get('DateTimeOriginal'),
+    Make: get('Make'),
+    Model: get('Model'),
+    FNumber: get('FNumber'),
+    FocalLength: get('FocalLength'),
+    ExposureTime: get('ExposureTime'),
+    ISO: (get('PhotographicSensitivity') || get('ISOSpeedRatings') || get('ISO')),
+    GPSLatitude: document.getElementById('lat').value || null,
+    GPSLongitude: document.getElementById('lon').value || null
+  };
+  // Compact text block, one per line.
+  const lines = [];
+  for (const [k,v] of Object.entries(exif)){
+    if(v!=null && String(v).toString().trim()!=='') lines.push(`${k}: ${v}`);
+  }
+  return lines.join('\n');
+}
+function drawQrOnCanvas(ctx, cw, ch){
+  const enabled = document.getElementById('qrEnable').checked;
+  if(!enabled) return;
+  const mode = document.getElementById('qrMode').value;
+  const text = mode==='manual' ? (document.getElementById('qrText').value||'') : getAutoQRContent(lastExifTags);
+  if(!text) return;
+
+  const shortEdge = Math.min(cw, ch);
+  const pct = parseInt(document.getElementById('qrSize').value,10) || 18;
+  const sizePx = Math.round(shortEdge * (pct/100));
+  const margin = parseInt(document.getElementById('qrMargin').value,10) || 12;
+  const alpha = parseFloat(document.getElementById('qrOpacity').value) || 0.92;
+  const corner = document.getElementById('qrCorner').value || 'br';
+
+  // Render QR to offscreen canvas
+  const off = document.createElement('canvas');
+  off.width = sizePx; off.height = sizePx;
+  // Clear to transparent then draw QR
+  const octx = off.getContext('2d');
+  octx.clearRect(0,0,off.width,off.height);
+  // qrcode lib draws to a canvas we provide
+  return new Promise((resolve)=>{
+    QRCode.toCanvas(off, text, { errorCorrectionLevel:'M', margin: 1, width: sizePx }, ()=>{
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      let x = margin, y = margin;
+      if(corner==='tr'){ x = cw - sizePx - margin; y = margin; }
+      if(corner==='tl'){ x = margin; y = margin; }
+      if(corner==='br'){ x = cw - sizePx - margin; y = ch - sizePx - margin; }
+      if(corner==='bl'){ x = margin; y = ch - sizePx - margin; }
+      ctx.drawImage(off, x, y, sizePx, sizePx);
+      ctx.restore();
+      resolve();
+    });
+  });
+}
+
+// Re-encode with rotation, scaling, edits, and QR
+async function canvasReencode(imgEl, mimeDesired){
   const c=document.createElement('canvas');
   let w=imgEl.naturalWidth||imgEl.width; let h=imgEl.naturalHeight||imgEl.height;
   let targetW=w, targetH=h;
@@ -478,6 +805,7 @@ function canvasReencode(imgEl, mimeDesired){
   const maxH=parseInt(document.getElementById('maxH')?.value||'0',10);
   const rotate=document.getElementById('rotatePixels')?.checked;
   const orientation=currentOrientation||1;
+
   if(maxW>0 || maxH>0){
     const ratio=Math.min(maxW>0? maxW/w : 1, maxH>0? maxH/h : 1);
     if(ratio<1){ targetW=Math.round(w*ratio); targetH=Math.round(h*ratio); }
@@ -486,6 +814,8 @@ function canvasReencode(imgEl, mimeDesired){
   c.width = swap ? targetH : targetW;
   c.height = swap ? targetW : targetH;
   const ctx=c.getContext('2d');
+
+  // Apply pixel rotation transforms (before draw)
   if(rotate){
     switch(orientation){
       case 2: ctx.translate(c.width,0); ctx.scale(-1,1); break;
@@ -498,7 +828,14 @@ function canvasReencode(imgEl, mimeDesired){
       default: break;
     }
   }
+
+  // Minimal edits via canvas filter
+  ctx.filter = buildFilterString();
   ctx.drawImage(imgEl, 0, 0, targetW, targetH);
+
+  // QR overlay
+  await drawQrOnCanvas(ctx, c.width, c.height);
+
   try {
     const q=parseFloat(document.getElementById('quality')?.value||'0.92');
     return c.toDataURL(mimeDesired||currentMime||'image/jpeg', q);
@@ -509,7 +846,6 @@ function canvasReencode(imgEl, mimeDesired){
 
 function toExifDateTimeLocal(dtLocal){
   if(!dtLocal) return null;
-  // dtLocal like "2025-08-21T12:34"
   const [d,t]=dtLocal.split('T');
   if(!d||!t) return null;
   const [Y,M,D]=d.split('-');
@@ -627,35 +963,27 @@ async function processOneFile(file){
   const isJpegOut = formatOut==='image/jpeg' || (formatOut==='original' && isJpegIn);
 
   let outDataURL = null;
-  const willReencode = (document.getElementById('format')?.value||'original')!=='original' || wantRotate || parseInt(document.getElementById('maxW')?.value||'0',10)>0 || parseInt(document.getElementById('maxH')?.value||'0',10)>0;
-  if(!willReencode && isJpegIn){
-    // JPEG-only, try lossless EXIF ops
-    try {
-      let exifObj = piexif.load(dataURL);
-      exifObj = applySelectiveRemoval(exifObj);
-      if(!stripAll){ exifObj = buildExifFromOverwrite(exifObj); }
-      const exifBytes=piexif.dump(exifObj);
-      outDataURL = piexif.insert(exifBytes, dataURL);
-    } catch(e){
-      console.warn('Lossless EXIF ops failed, fallback re-encode', e);
-      outDataURL = canvasReencode(imgEl, formatOut==='original'? file.type : formatOut);
-    }
-  } else {
-    // Re-encode path (any format)
-    outDataURL = canvasReencode(imgEl, formatOut==='original'? file.type : formatOut);
-    if(isJpegOut){
-      // Optionally insert EXIF back
-      const hasOverwrite = Object.values(getOverwriteFields()).some(v=>String(v||'').length>0);
-      const needOrientationOne = wantRotate;
-      const needInsert = (!stripAll) && (hasOverwrite || needOrientationOne);
-      if(needInsert){
-        try {
-          const exifObj = buildExifFromOverwrite({ '0th':{}, 'Exif':{}, 'GPS':{} });
-          if(needOrientationOne){ exifObj['0th'][piexif.ImageIFD.Orientation]=1; }
-          const exifBytes=piexif.dump(exifObj);
-          outDataURL = piexif.insert(exifBytes, outDataURL);
-        } catch(e){ console.warn('Insert EXIF after re-encode failed', e); }
-      }
+  const willReencode = (document.getElementById('format')?.value||'original')!=='original' || wantRotate || parseInt(document.getElementById('maxW')?.value||'0',10)>0 || parseInt(document.getElementById('maxH')?.value||'0',10)>0 || true; // true because edits/QR require canvas
+
+  // We always go through canvas now (to apply edits/QR)
+  outDataURL = await canvasReencode(imgEl, formatOut==='original'? file.type : formatOut);
+
+  if(isJpegOut){
+    // Optionally insert EXIF back
+    const hasOverwrite = Object.values(getOverwriteFields()).some(v=>String(v||'').length>0);
+    const needOrientationOne = wantRotate;
+    const needInsert = (!stripAll) && (hasOverwrite || needOrientationOne);
+    if(needInsert){
+      try {
+        const exifObj = buildExifFromOverwrite({ '0th':{}, 'Exif':{}, 'GPS':{} });
+        if(needOrientationOne){ exifObj['0th'][piexif.ImageIFD.Orientation]=1; }
+        const exifBytes=piexif.dump(exifObj);
+        outDataURL = piexif.insert(exifBytes, outDataURL);
+      } catch(e){ console.warn('Insert EXIF after re-encode failed', e); }
+    } else if(stripAll){
+      try {
+        outDataURL = piexif.remove(outDataURL);
+      } catch(e){}
     }
   }
 
@@ -694,33 +1022,20 @@ async function exportBatch(){
 document.getElementById('btnStripAll').addEventListener('click', async ()=>{
   if(!preview.querySelector('img')) return;
   const img=preview.querySelector('img');
-  let outDataURL;
-  const isJpeg = currentDataURL && typeof piexif!=='undefined' && currentDataURL.startsWith('data:image/jpeg');
-  if(isJpeg){
-    try {
-      outDataURL = piexif.remove(currentDataURL);
-    } catch(e){
-      console.warn('piexif remove failed, fallback to canvas', e);
-      outDataURL = canvasReencode(img, currentMime);
-    }
-  } else {
-    outDataURL = canvasReencode(img, currentMime);
-  }
-  const suffix = isJpeg? '-clean.jpg' : (currentMime.split('/')[1]||'png');
-  const filename = (currentName?.replace(/\.[^.]+$/, '')||'image') + (isJpeg?'-clean.jpg':`-clean.${suffix}`);
-  downloadDataURL(outDataURL, filename);
-
-  // Update EXIF view from result
+  const out=await canvasReencode(img, currentMime); // now via canvas, includes edits/QR
+  const ext=(currentMime.split('/')[1]||'jpg').replace('jpeg','jpg');
+  const filename=(currentName?.replace(/\.[^.]+$/, '')||'image')+`-no-meta.${ext}`;
+  downloadDataURL(out, filename);
   try {
-    const ab=await dataURLToBlob(outDataURL).arrayBuffer();
+    const ab=await dataURLToBlob(out).arrayBuffer();
     const tags=ExifReader.load(ab);
     renderExif(tags);
   } catch {}
 });
 
-document.getElementById('btnDownloadStripped').addEventListener('click', ()=>{
+document.getElementById('btnDownloadStripped').addEventListener('click', async ()=>{
   const img=preview.querySelector('img'); if(!img) return;
-  const out=canvasReencode(img, currentMime);
+  const out=await canvasReencode(img, currentMime);
   const ext=(currentMime.split('/')[1]||'jpg').replace('jpeg','jpg');
   const filename=(currentName?.replace(/\.[^.]+$/, '')||'image')+`-no-meta.${ext}`;
   downloadDataURL(out, filename);
@@ -775,7 +1090,7 @@ document.getElementById('btnApplyOverwrite').addEventListener('click', async ()=
     downloadDataURL(newDataURL, outName);
 
     // Update preview and EXIF table
-    const img=preview.querySelector('img'); if(img){ img.src=newDataURL; }
+    const img=preview.querySelector('img'); if(img){ img.src=newDataURL; applyPreviewFilter(); }
     try{
       const ab=await dataURLToBlob(newDataURL).arrayBuffer();
       const tags=ExifReader.load(ab); renderExif(tags);
@@ -793,10 +1108,168 @@ document.getElementById('inlineEditToggle').addEventListener('change', ()=>{
 document.getElementById('btnPrevImage').addEventListener('click', prevImage);
 document.getElementById('btnNextImage').addEventListener('click', nextImage);
 document.addEventListener('keydown', (e)=>{
-  if(document.activeElement && (document.activeElement.tagName==='INPUT' || document.activeElement.isContentEditable)) return;
+  if(document.activeElement && (document.activeElement.tagName==='INPUT' || document.activeElement.isContentEditable || document.activeElement.tagName==='TEXTAREA')) return;
   if(e.key==='ArrowLeft'){ prevImage(); }
   if(e.key==='ArrowRight'){ nextImage(); }
 });
 </script>
+  <script>
+  function parseRationalComponent(comp){
+    // akzeptiert: number, "123.45", [num, den], {numerator,denominator}, {value:...}
+    if(comp == null) return 0;
+    if(typeof comp === 'number') return comp;
+    if(typeof comp === 'string') {
+      const n = parseFloat(comp.replace(',', '.'));
+      if(!isNaN(n)) return n;
+    }
+    if(Array.isArray(comp) && comp.length === 2 && typeof comp[0] !== 'undefined'){
+      const num = Number(comp[0]);
+      const den = Number(comp[1]) || 1;
+      if(!isNaN(num) && !isNaN(den) && den !== 0) return num/den;
+    }
+    if(typeof comp === 'object'){
+      // common shape from some parsers: {numerator:..., denominator:...}
+      if('numerator' in comp && 'denominator' in comp){
+        const num = Number(comp.numerator), den = Number(comp.denominator) || 1;
+        if(!isNaN(num) && !isNaN(den) && den !== 0) return num/den;
+      }
+      // sometimes value property exists
+      if('value' in comp){
+        return parseRationalComponent(comp.value);
+      }
+      // sometimes it's an array inside the object
+      if(Array.isArray(comp.value) && comp.value.length) return parseRationalComponent(comp.value);
+    }
+    // fallback: try to coerce to number
+    const n2 = parseFloat(String(comp).replace(/[^\d\.\-\/,]+/g, '').replace(',', '.'));
+    if(!isNaN(n2)) return n2;
+    return 0;
+  }
+  
+  function parseDmsArrayToDecimal(arrLike, ref){
+    // arrLike is usually [deg, min, sec] but each element may be rational/object/number/string
+    if(!arrLike) return NaN;
+    // if someone passed a single number already (decimal)
+    if(typeof arrLike === 'number') return arrLike;
+    // if it's a string like "12°34'56.78\""
+    if(typeof arrLike === 'string'){
+      const m = arrLike.match(/(-?\d+[\.,]?\d*)/g);
+      if(m && m.length >= 1){
+        const nums = m.map(x=>parseFloat(x.replace(',', '.')));
+        const deg = nums[0] || 0;
+        const min = nums[1] || 0;
+        const sec = nums[2] || 0;
+        let dec = Math.abs(deg) + (min/60) + (sec/3600);
+        if(String(arrLike).toUpperCase().includes('S') || String(arrLike).toUpperCase().includes('W') || String(arrLike).trim().startsWith('-')) dec = -dec;
+        return dec;
+      }
+      return parseFloat(arrLike.replace(',', '.')) || NaN;
+    }
+    // If it's an array
+    if(Array.isArray(arrLike)){
+      const deg = parseRationalComponent(arrLike[0]);
+      const min = parseRationalComponent(arrLike[1]);
+      const sec = parseRationalComponent(arrLike[2]);
+      if(isNaN(deg)) return NaN;
+      let dec = Math.abs(deg) + ( (isNaN(min) ? 0 : min) / 60 ) + ( (isNaN(sec) ? 0 : sec) / 3600 );
+      if(ref && (String(ref).toUpperCase() === 'S' || String(ref).toUpperCase() === 'W')) dec = -dec;
+      return dec;
+    }
+    // If it's an object with .value that is array or string
+    if(typeof arrLike === 'object'){
+      if('value' in arrLike) return parseDmsArrayToDecimal(arrLike.value, ref);
+      if('description' in arrLike) return parseDmsArrayToDecimal(arrLike.description, ref);
+    }
+    return NaN;
+  }
+  
+  function getTagValue(tags, key){
+    // convenience: akzeptiere .value, .description oder direkten Wert
+    const t = tags?.[key];
+    if(!t) return null;
+    if('value' in t) return t.value;
+    if('description' in t) return t.description;
+    return t;
+  }
+  
+  function presetFormFromTags(tags){
+    // Text fields
+    const dt = getTagValue(tags, 'DateTimeOriginal') || getTagValue(tags, 'DateTime') || '';
+    const artist = getTagValue(tags, 'Artist') || '';
+    const make = getTagValue(tags, 'Make') || '';
+    const model = getTagValue(tags, 'Model') || '';
+    const cr = getTagValue(tags, 'Copyright') || '';
+    const oriTag = getTagValue(tags, 'Orientation') || '';
+    
+    const dtInput = document.getElementById('dtOriginal');
+    const artistEl = document.getElementById('artist');
+    const makeEl = document.getElementById('make');
+    const modelEl = document.getElementById('model');
+    const crEl = document.getElementById('copyright');
+    const oriEl = document.getElementById('orientation');
+    
+    // Date formatting "YYYY:MM:DD HH:MM:SS" -> local input
+    if(dt && typeof dt === 'string'){
+      const m = dt.match(/^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2})/);
+      if(m) dtInput.value = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`;
+      else dtInput.value = '';
+    } else dtInput.value = '';
+    
+    artistEl.value = String(artist || '');
+    makeEl.value = String(make || '');
+    modelEl.value = String(model || '');
+    crEl.value = String(cr || '');
+    
+    // Orientation: try to extract number
+    const oriNum = parseInt(String(oriTag || '').match(/\d+/)?.[0] || '', 10);
+    oriEl.value = (!isNaN(oriNum) ? String(oriNum) : '');
+    
+    // GPS - many possible formats
+    const latTag = tags?.GPSLatitude || tags?.GPSLatitudeRef ? tags?.GPSLatitude : getTagValue(tags, 'GPSLatitude');
+    const lonTag = tags?.GPSLongitude || tags?.GPSLongitudeRef ? tags?.GPSLongitude : getTagValue(tags, 'GPSLongitude');
+    const latRefTag = getTagValue(tags, 'GPSLatitudeRef') || tags?.GPSLatitudeRef;
+    const lonRefTag = getTagValue(tags, 'GPSLongitudeRef') || tags?.GPSLongitudeRef;
+    
+    // Extract raw arrays/strings
+    const rawLat = latTag?.value ?? (latTag?.description ?? latTag) ?? null;
+    const rawLon = lonTag?.value ?? (lonTag?.description ?? lonTag) ?? null;
+    const latRef = (latRefTag && (latRefTag.value ?? latRefTag.description ?? latRefTag)) || null;
+    const lonRef = (lonRefTag && (lonRefTag.value ?? lonRefTag.description ?? lonRefTag)) || null;
+    
+    // Try to parse
+    let lat = parseDmsArrayToDecimal(rawLat, latRef);
+    let lon = parseDmsArrayToDecimal(rawLon, lonRef);
+    
+    // If that failed, maybe the tags hold a single decimal number in description
+    if((isNaN(lat) || isNaN(lon)) && typeof rawLat === 'string' && typeof rawLon === 'string'){
+      const fa = parseFloat(rawLat.replace(',', '.'));
+      const fb = parseFloat(rawLon.replace(',', '.'));
+      if(!isNaN(fa) && !isNaN(fb)){ lat = fa; lon = fb; }
+    }
+    
+    const latEl = document.getElementById('lat');
+    const lonEl = document.getElementById('lon');
+    
+    if(!isNaN(lat) && !isNaN(lon)){
+      latEl.value = lat.toFixed(6);
+      lonEl.value = lon.toFixed(6);
+      // center and set marker
+      if(typeof initMap === 'function' && typeof setMarker === 'function'){
+        initMap();
+        setMarker(lat, lon);
+      }
+    } else {
+      // fallback: clear fields, reset map view
+      latEl.value = '';
+      lonEl.value = '';
+      if(typeof initMap === 'function'){
+        initMap();
+        if(map && typeof map.setView === 'function') map.setView([0,0], 2);
+      }
+    }
+  }
+  
+  // --- End of helpers ---
+  </script>
 </body>
 </html>
