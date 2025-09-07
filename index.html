@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <title>EXIF Studio – Reader</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0c0f14">
 <style>
   :root {
     --bg: #0c0f14;
@@ -49,16 +51,21 @@
   .toolbox { display:grid; gap:0.5rem; grid-template-columns: 1fr 1fr; margin-bottom:1rem; }
   .toolbox .full { grid-column: 1 / -1; }
   .field { display:flex; flex-direction:column; gap:0.25rem; }
-  .row { display:flex; gap:0.5rem; }
+  .row { display:flex; gap:0.5rem; flex-wrap:wrap; }
   .hint { color:#8a94a6; font-size:0.9em; }
   .danger { border-color:#773838; color:#ffd8d8; }
   .btn { padding:0.4em 0.6em; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text); cursor:pointer; }
   .btn.primary { border-color: var(--accent); }
   .btn.warn { border-color:#b36b00; }
-  input[type="text"], input[type="datetime-local"], input[type="number"], select {
+  input[type="text"], input[type="datetime-local"], input[type="number"], select, input[type="range"] {
     background:var(--panel); color:var(--text); border:1px solid var(--border);
     padding:0.3em 0.4em; border-radius:4px;
   }
+  #fileList { font-size:0.9em; color:#9aa4b3; margin-top:0.25rem; display:flex; gap:6px; flex-wrap:wrap; }
+  .file-item { border:1px solid var(--border); background:var(--panel); color:var(--text); padding:0.2em 0.5em; border-radius:4px; cursor:pointer; }
+  .file-item.active { border-color:var(--accent); color:var(--accent); }
+  .editable { background: transparent; }
+  .editable[contenteditable="true"] { outline: 1px dashed var(--accent); }
 </style>
 </head>
 <body>
@@ -69,8 +76,8 @@
       <option value="de">Deutsch</option>
       <option value="en">English</option>
     </select>
-    <button id="themeToggle" data-i18n="theme_auto"></button>
-    <input type="file" id="fileInput" accept="image/*" hidden>
+  <button id="themeToggle" data-i18n="theme_auto"></button>
+  <input type="file" id="fileInput" accept="image/*" multiple hidden>
     <button onclick="document.getElementById('fileInput').click()" data-i18n="choose_file"></button>
   </div>
 </header>
@@ -137,6 +144,73 @@
           <button class="btn" id="btnDownloadStripped" data-i18n="download_stripped"></button>
         </div>
       </div>
+
+      <div class="field full">
+        <hr />
+        <strong data-i18n="export_options"></strong>
+      </div>
+      <div class="field">
+        <label for="format" data-i18n="field_format"></label>
+        <select id="format">
+          <option value="original" data-i18n="fmt_original"></option>
+          <option value="image/jpeg">JPEG</option>
+          <option value="image/png">PNG</option>
+          <option value="image/webp">WebP</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="quality" data-i18n="field_quality"></label>
+        <input id="quality" type="range" min="0.5" max="0.95" step="0.01" value="0.92" />
+      </div>
+      <div class="field">
+        <label for="maxW" data-i18n="field_maxw"></label>
+        <input id="maxW" type="number" min="0" step="1" placeholder="0 = auto" />
+      </div>
+      <div class="field">
+        <label for="maxH" data-i18n="field_maxh"></label>
+        <input id="maxH" type="number" min="0" step="1" placeholder="0 = auto" />
+      </div>
+      <div class="field full">
+        <label><input type="checkbox" id="rotatePixels"> <span data-i18n="field_rotate_pixels"></span></label>
+      </div>
+
+      <div class="field full">
+        <hr />
+        <strong data-i18n="selective_remove"></strong>
+      </div>
+      <div class="field full">
+        <label><input type="checkbox" id="stripAll"> <span data-i18n="strip_all"></span></label>
+      </div>
+      <div class="field">
+        <label><input type="checkbox" id="stripGPS"> <span>GPS</span></label>
+      </div>
+      <div class="field">
+        <label><input type="checkbox" id="stripThumb"> <span>Thumbnail</span></label>
+      </div>
+      <div class="field">
+        <label><input type="checkbox" id="stripMaker"> <span>MakerNotes</span></label>
+      </div>
+      <div class="field">
+        <label><input type="checkbox" id="stripOrientation"> <span>Orientation</span></label>
+      </div>
+
+      <div class="field full">
+        <hr />
+        <strong data-i18n="batch_title"></strong>
+        <div id="fileList"></div>
+        <div class="row">
+          <button class="btn" id="btnPrevImage" data-i18n="btn_prev"></button>
+          <button class="btn" id="btnNextImage" data-i18n="btn_next"></button>
+          <button class="btn primary" id="btnExportCurrent" data-i18n="btn_export_current"></button>
+          <button class="btn" id="btnExportBatch" data-i18n="btn_export_batch"></button>
+        </div>
+      </div>
+
+      <div class="field full">
+        <hr />
+        <label><input type="checkbox" id="inlineEditToggle"> <span data-i18n="inline_edit"></span></label>
+        <span class="hint" data-i18n="inline_edit_hint"></span>
+      </div>
     </div>
     <table id="exifTable"></table>
   </div>
@@ -144,6 +218,15 @@
 
 <script src="https://cdn.jsdelivr.net/npm/exifreader@4.15.0/dist/exif-reader.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/piexifjs@1.0.6/piexif.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script>
+// PWA registration
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', ()=>{
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  });
+}
+</script>
 <script>
 const i18n = {
   de: {
@@ -168,7 +251,23 @@ const i18n = {
     field_gpslon: "GPS Länge (Longitude)",
     note_jpeg_only: "Hinweis: Überschreiben funktioniert nur bei JPEGs.",
     strip_hint: "Tipp: Für alle Formate möglich, wird ggf. neu kodiert.",
-    no_exif_found: "Keine EXIF-Daten gefunden"
+  no_exif_found: "Keine EXIF-Daten gefunden",
+  export_options: "Export-Optionen",
+  field_format: "Ziel-Format",
+  field_quality: "Qualität (JPEG/WebP)",
+  field_maxw: "Max. Breite (px)",
+  field_maxh: "Max. Höhe (px)",
+  field_rotate_pixels: "Pixel gemäß Orientation drehen und Orientation auf 1 setzen",
+  selective_remove: "Selektives Entfernen",
+  strip_all: "Alle Metadaten entfernen (überschreibt Selektiv-Optionen)",
+  batch_title: "Batch-Verarbeitung",
+  btn_export_current: "Aktuelles Bild exportieren",
+  btn_export_batch: "Alle exportieren (ZIP)",
+  inline_edit: "Inline-Edit-Modus im EXIF-Table aktivieren",
+  inline_edit_hint: "Klicke Werte (Artist/Make/Model/Copyright/DateTimeOriginal/Orientation), ändere sie und exportiere als JPEG.",
+  fmt_original: "Original",
+  btn_prev: "Zurück",
+  btn_next: "Weiter"
   },
   en: {
     title: "EXIF Studio – Reader",
@@ -192,7 +291,23 @@ const i18n = {
     field_gpslon: "GPS Longitude",
     note_jpeg_only: "Note: Overwrite works for JPEG only.",
     strip_hint: "Tip: Works for all formats by re-encoding if needed.",
-    no_exif_found: "No EXIF found"
+  no_exif_found: "No EXIF found",
+  export_options: "Export Options",
+  field_format: "Target format",
+  field_quality: "Quality (JPEG/WebP)",
+  field_maxw: "Max width (px)",
+  field_maxh: "Max height (px)",
+  field_rotate_pixels: "Rotate pixels by orientation and set orientation to 1",
+  selective_remove: "Selective removal",
+  strip_all: "Remove all metadata (overrides selective)",
+  batch_title: "Batch processing",
+  btn_export_current: "Export current image",
+  btn_export_batch: "Export all (ZIP)",
+  inline_edit: "Enable inline edit mode in EXIF table",
+  inline_edit_hint: "Click values (Artist/Make/Model/Copyright/DateTimeOriginal/Orientation), edit them, then export as JPEG.",
+  fmt_original: "Original",
+  btn_prev: "Previous",
+  btn_next: "Next"
   }
 };
 
@@ -241,14 +356,24 @@ document.getElementById("themeToggle").onclick=()=>{
 // File handling
 const fileInput=document.getElementById("fileInput");
 fileInput.addEventListener("change",e=>{
-  if(e.target.files.length) loadImage(e.target.files[0]);
+  if(e.target.files.length){
+    selectedFiles=Array.from(e.target.files);
+    currentIndex=0;
+    updateFileList();
+    loadImage(selectedFiles[currentIndex]);
+  }
 });
 const preview=document.getElementById("preview");
 preview.addEventListener("dragover",e=>{ e.preventDefault(); preview.style.outline="2px dashed var(--accent)";});
 preview.addEventListener("dragleave",e=>{ e.preventDefault(); preview.style.outline="none";});
 preview.addEventListener("drop",e=>{
   e.preventDefault(); preview.style.outline="none";
-  if(e.dataTransfer.files.length) loadImage(e.dataTransfer.files[0]);
+  if(e.dataTransfer.files.length){
+    selectedFiles=Array.from(e.dataTransfer.files).filter(f=>f.type.startsWith('image/'));
+    currentIndex=0;
+    updateFileList();
+    if(selectedFiles.length) loadImage(selectedFiles[currentIndex]);
+  }
 });
 
 function loadImage(file){
@@ -265,9 +390,11 @@ function loadImage(file){
     try{
       const tags=ExifReader.load(buffer);
       renderExif(tags);
+  currentOrientation = Number(tags?.Orientation?.value || tags?.Orientation?.description) || 1;
     }catch(err){
       console.error(err);
       renderExif({});
+  currentOrientation = 1;
     }
   });
 
@@ -290,9 +417,25 @@ function renderExif(tags){
     const row=document.createElement("tr");
     const th=document.createElement("th"); th.textContent=tag;
     const td=document.createElement("td");
-    if(value?.description) td.textContent=value.description;
-    else if(value?.value) td.textContent=Array.isArray(value.value)? value.value.join(", "): value.value;
-    else td.textContent=String(value);
+    let display;
+    if(value?.description) display=value.description;
+    else if(value?.value) display=Array.isArray(value.value)? value.value.join(", "): value.value;
+    else display=String(value);
+    td.textContent=display;
+    const editableTags = { Artist:'artist', Make:'make', Model:'model', Copyright:'copyright', DateTimeOriginal:'dtOriginal', Orientation:'orientation' };
+    if(document.getElementById('inlineEditToggle')?.checked && editableTags[tag]){
+      td.contentEditable = true; td.classList.add('editable');
+      td.addEventListener('input', ()=>{
+        const fieldId=editableTags[tag]; const inputEl=document.getElementById(fieldId);
+        if(!inputEl) return;
+        if(fieldId==='dtOriginal'){
+          const t=td.textContent.trim(); const m=t.match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2})(?::(\d{2}))?/);
+          if(m) inputEl.value = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`;
+        } else if(fieldId==='orientation'){
+          const v=parseInt(td.textContent.trim(),10); if(!isNaN(v)) inputEl.value=String(v);
+        } else { inputEl.value = td.textContent.trim(); }
+      });
+    }
     row.appendChild(th); row.appendChild(td);
     table.appendChild(row);
   }
@@ -303,6 +446,9 @@ let currentFile=null;
 let currentDataURL=null; // data URL for JPEG piexif operations
 let currentMime="";
 let currentName="image";
+let currentOrientation=1;
+let selectedFiles=[];
+let currentIndex=0;
 
 function updateOverwriteUiState(){
   const isJpeg = /^image\/(jpe?g)$/i.test(currentMime) || (typeof currentDataURL==="string" && currentDataURL.startsWith("data:image/jpeg"));
@@ -326,12 +472,36 @@ function dataURLToBlob(dataURL){
 
 function canvasReencode(imgEl, mimeDesired){
   const c=document.createElement('canvas');
-  const w=imgEl.naturalWidth||imgEl.width; const h=imgEl.naturalHeight||imgEl.height;
-  c.width=w; c.height=h;
+  let w=imgEl.naturalWidth||imgEl.width; let h=imgEl.naturalHeight||imgEl.height;
+  let targetW=w, targetH=h;
+  const maxW=parseInt(document.getElementById('maxW')?.value||'0',10);
+  const maxH=parseInt(document.getElementById('maxH')?.value||'0',10);
+  const rotate=document.getElementById('rotatePixels')?.checked;
+  const orientation=currentOrientation||1;
+  if(maxW>0 || maxH>0){
+    const ratio=Math.min(maxW>0? maxW/w : 1, maxH>0? maxH/h : 1);
+    if(ratio<1){ targetW=Math.round(w*ratio); targetH=Math.round(h*ratio); }
+  }
+  const swap = rotate && [5,6,7,8].includes(orientation);
+  c.width = swap ? targetH : targetW;
+  c.height = swap ? targetW : targetH;
   const ctx=c.getContext('2d');
-  ctx.drawImage(imgEl,0,0,w,h);
+  if(rotate){
+    switch(orientation){
+      case 2: ctx.translate(c.width,0); ctx.scale(-1,1); break;
+      case 3: ctx.translate(c.width,c.height); ctx.rotate(Math.PI); break;
+      case 4: ctx.translate(0,c.height); ctx.scale(1,-1); break;
+      case 5: ctx.rotate(0.5*Math.PI); ctx.scale(1,-1); break;
+      case 6: ctx.translate(c.width,0); ctx.rotate(0.5*Math.PI); break;
+      case 7: ctx.rotate(1.5*Math.PI); ctx.scale(1,-1); ctx.translate(-c.height,0); break;
+      case 8: ctx.translate(0,c.height); ctx.rotate(-0.5*Math.PI); break;
+      default: break;
+    }
+  }
+  ctx.drawImage(imgEl, 0, 0, targetW, targetH);
   try {
-    return c.toDataURL(mimeDesired||currentMime||'image/jpeg', 0.92);
+    const q=parseFloat(document.getElementById('quality')?.value||'0.92');
+    return c.toDataURL(mimeDesired||currentMime||'image/jpeg', q);
   } catch (e) {
     return c.toDataURL('image/jpeg', 0.92);
   }
@@ -357,6 +527,167 @@ function decimalToDmsRational(dec){
   const sec=(minFloat-min)*60;
   const secNum=Math.round(sec*100);
   return [ [deg,1],[min,1],[secNum,100] ];
+}
+
+function updateFileList(){
+  const el=document.getElementById('fileList');
+  if(!el) return;
+  el.innerHTML='';
+  if(!selectedFiles.length) return;
+  selectedFiles.forEach((f, i)=>{
+    const b=document.createElement('button');
+    b.type='button'; b.className='file-item'+(i===currentIndex?' active':'');
+    b.textContent=f.name;
+    b.title=f.name;
+    b.addEventListener('click', ()=> loadImageAtIndex(i));
+    el.appendChild(b);
+  });
+}
+
+function loadImageAtIndex(i){
+  if(i<0 || i>=selectedFiles.length) return;
+  currentIndex=i;
+  loadImage(selectedFiles[i]);
+  updateFileList();
+}
+
+function prevImage(){ if(selectedFiles.length) loadImageAtIndex(Math.max(0, currentIndex-1)); }
+function nextImage(){ if(selectedFiles.length) loadImageAtIndex(Math.min(selectedFiles.length-1, currentIndex+1)); }
+
+function resolveOutputFormat(mime){
+  const fmtSel=document.getElementById('format')?.value;
+  if(!fmtSel || fmtSel==='original') return mime||'image/jpeg';
+  return fmtSel;
+}
+
+function getOverwriteFields(){
+  return {
+    dtLocal: document.getElementById('dtOriginal')?.value||'',
+    artist: document.getElementById('artist')?.value||'',
+    make: document.getElementById('make')?.value||'',
+    model: document.getElementById('model')?.value||'',
+    copyright: document.getElementById('copyright')?.value||'',
+    lat: document.getElementById('lat')?.value||'',
+    lon: document.getElementById('lon')?.value||'',
+    orientation: document.getElementById('orientation')?.value||''
+  };
+}
+
+function applySelectiveRemoval(exifObj){
+  const stripAll = document.getElementById('stripAll')?.checked;
+  const stripGPS = document.getElementById('stripGPS')?.checked;
+  const stripThumb = document.getElementById('stripThumb')?.checked;
+  const stripMaker = document.getElementById('stripMaker')?.checked;
+  const stripOrientation = document.getElementById('stripOrientation')?.checked;
+  if(stripAll){
+    exifObj['0th']={}; exifObj['Exif']={}; exifObj['GPS']={}; exifObj['Interop']={}; exifObj['1st']={}; exifObj['thumbnail']=null;
+    return exifObj;
+  }
+  const zeroth=exifObj['0th']||{}; const exif=exifObj['Exif']||{};
+  if(stripGPS){ exifObj['GPS']={}; }
+  if(stripThumb){ exifObj['thumbnail']=null; exifObj['1st']={}; }
+  if(stripMaker && piexif && piexif.ExifIFD) delete exif[piexif.ExifIFD.MakerNote];
+  if(stripOrientation && piexif && piexif.ImageIFD) delete zeroth[piexif.ImageIFD.Orientation];
+  exifObj['0th']=zeroth; exifObj['Exif']=exif; return exifObj;
+}
+
+function buildExifFromOverwrite(base){
+  const exifObj = base || { '0th':{}, 'Exif':{}, 'GPS':{} };
+  const fields=getOverwriteFields();
+  const zeroth=exifObj['0th']||{}; const exif=exifObj['Exif']||{}; const gps=exifObj['GPS']||{};
+  if(fields.dtLocal){ const dt=toExifDateTimeLocal(fields.dtLocal); if(dt){ exif[piexif.ExifIFD.DateTimeOriginal]=dt; exif[piexif.ExifIFD.DateTimeDigitized]=dt; zeroth[piexif.ImageIFD.DateTime]=dt; } }
+  if(fields.artist) zeroth[piexif.ImageIFD.Artist]=fields.artist;
+  if(fields.make) zeroth[piexif.ImageIFD.Make]=fields.make;
+  if(fields.model) zeroth[piexif.ImageIFD.Model]=fields.model;
+  if(fields.copyright) zeroth[piexif.ImageIFD.Copyright]=fields.copyright;
+  if(fields.orientation) zeroth[piexif.ImageIFD.Orientation]=parseInt(fields.orientation,10);
+  if(fields.lat!=='' && fields.lon!==''){
+    const latNum=Number(fields.lat); const lonNum=Number(fields.lon);
+    gps[piexif.GPSIFD.GPSLatitudeRef] = latNum>=0? 'N':'S';
+    gps[piexif.GPSIFD.GPSLongitudeRef] = lonNum>=0? 'E':'W';
+    gps[piexif.GPSIFD.GPSLatitude] = decimalToDmsRational(latNum);
+    gps[piexif.GPSIFD.GPSLongitude] = decimalToDmsRational(lonNum);
+  }
+  exifObj['0th']=zeroth; exifObj['Exif']=exif; exifObj['GPS']=gps; return exifObj;
+}
+
+async function processOneFile(file){
+  const formatOut = resolveOutputFormat(file.type);
+  const arrayBuffer = await file.arrayBuffer();
+  let tags={}; let orientation=1;
+  try { tags=ExifReader.load(arrayBuffer)||{}; orientation=Number(tags?.Orientation?.value||tags?.Orientation?.description)||1; } catch {}
+  const imgEl=document.createElement('img');
+  const dataURL = await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(file); });
+  imgEl.src = dataURL;
+  await new Promise(r=>{ imgEl.onload=r; imgEl.onerror=r; });
+
+  const wantRotate = document.getElementById('rotatePixels')?.checked;
+  const stripAll = document.getElementById('stripAll')?.checked;
+  const isJpegIn = /^image\/(jpe?g)$/i.test(file.type) || String(dataURL).startsWith('data:image/jpeg');
+  const isJpegOut = formatOut==='image/jpeg' || (formatOut==='original' && isJpegIn);
+
+  let outDataURL = null;
+  const willReencode = (document.getElementById('format')?.value||'original')!=='original' || wantRotate || parseInt(document.getElementById('maxW')?.value||'0',10)>0 || parseInt(document.getElementById('maxH')?.value||'0',10)>0;
+  if(!willReencode && isJpegIn){
+    // JPEG-only, try lossless EXIF ops
+    try {
+      let exifObj = piexif.load(dataURL);
+      exifObj = applySelectiveRemoval(exifObj);
+      if(!stripAll){ exifObj = buildExifFromOverwrite(exifObj); }
+      const exifBytes=piexif.dump(exifObj);
+      outDataURL = piexif.insert(exifBytes, dataURL);
+    } catch(e){
+      console.warn('Lossless EXIF ops failed, fallback re-encode', e);
+      outDataURL = canvasReencode(imgEl, formatOut==='original'? file.type : formatOut);
+    }
+  } else {
+    // Re-encode path (any format)
+    outDataURL = canvasReencode(imgEl, formatOut==='original'? file.type : formatOut);
+    if(isJpegOut){
+      // Optionally insert EXIF back
+      const hasOverwrite = Object.values(getOverwriteFields()).some(v=>String(v||'').length>0);
+      const needOrientationOne = wantRotate;
+      const needInsert = (!stripAll) && (hasOverwrite || needOrientationOne);
+      if(needInsert){
+        try {
+          const exifObj = buildExifFromOverwrite({ '0th':{}, 'Exif':{}, 'GPS':{} });
+          if(needOrientationOne){ exifObj['0th'][piexif.ImageIFD.Orientation]=1; }
+          const exifBytes=piexif.dump(exifObj);
+          outDataURL = piexif.insert(exifBytes, outDataURL);
+        } catch(e){ console.warn('Insert EXIF after re-encode failed', e); }
+      }
+    }
+  }
+
+  const base = file.name.replace(/\.[^.]+$/, '');
+  const ext = (formatOut==='original'? (file.type.split('/')[1]||'jpg') : formatOut.split('/')[1]).replace('jpeg','jpg');
+  const suffix = stripAll? 'clean' : 'export';
+  const outName = `${base}-${suffix}.${ext}`;
+  return { dataURL: outDataURL, name: outName };
+}
+
+async function exportCurrent(){
+  if(!currentFile){ return; }
+  const {dataURL, name} = await processOneFile(currentFile);
+  downloadDataURL(dataURL, name);
+  try{ const ab=await dataURLToBlob(dataURL).arrayBuffer(); const tags=ExifReader.load(ab); renderExif(tags); } catch {}
+}
+
+async function exportBatch(){
+  if(!selectedFiles.length){ return; }
+  if(selectedFiles.length===1){ return exportCurrent(); }
+  const zip = new JSZip();
+  for(const f of selectedFiles){
+    try{
+      const {dataURL, name} = await processOneFile(f);
+      const b = dataURLToBlob(dataURL);
+      zip.file(name, b);
+    } catch(e) { console.warn('Failed processing', f.name, e); }
+  }
+  const blob = await zip.generateAsync({type:'blob'});
+  const url = URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url; a.download='exif-studio-export.zip'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 2000);
 }
 
 // Button actions
@@ -453,6 +784,18 @@ document.getElementById('btnApplyOverwrite').addEventListener('click', async ()=
   } catch (e){
     console.error('Overwrite failed', e);
   }
+});
+document.getElementById('btnExportCurrent').addEventListener('click', ()=>{ exportCurrent(); });
+document.getElementById('btnExportBatch').addEventListener('click', ()=>{ exportBatch(); });
+document.getElementById('inlineEditToggle').addEventListener('change', ()=>{
+  if(currentFile){ currentFile.arrayBuffer().then(b=>{ try{ renderExif(ExifReader.load(b)); }catch{ renderExif({}); } }); }
+});
+document.getElementById('btnPrevImage').addEventListener('click', prevImage);
+document.getElementById('btnNextImage').addEventListener('click', nextImage);
+document.addEventListener('keydown', (e)=>{
+  if(document.activeElement && (document.activeElement.tagName==='INPUT' || document.activeElement.isContentEditable)) return;
+  if(e.key==='ArrowLeft'){ prevImage(); }
+  if(e.key==='ArrowRight'){ nextImage(); }
 });
 </script>
 </body>
