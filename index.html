@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>EXIF Studio – Reader</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c0f14">
@@ -80,6 +81,32 @@
   #mapWrap { border:1px solid var(--border); border-radius:6px; overflow:hidden; background:var(--panel); }
   #map { width:100%; height:220px; }
   .two-col { display:grid; grid-template-columns: 1fr 1fr; gap:0.5rem; }
+
+  /* Mobile layout */
+  @media (max-width: 700px) {
+    body { height:auto; min-height:100vh; }
+    header { flex-wrap:wrap; gap:0.4em; padding:0.5em; }
+    header h1 { font-size:1em; flex:1 1 100%; }
+    header .controls { flex-wrap:wrap; gap:0.4em; width:100%; }
+    main { flex-direction:column; overflow:visible; }
+    #preview {
+      flex:none; width:100%; min-height:40vw; max-height:50vh;
+      border-right:none; border-bottom:1px solid var(--border);
+    }
+    #exifPanel { flex:none; width:100%; box-sizing:border-box; overflow:visible; }
+    .toolbox { grid-template-columns: 1fr; }
+    .toolbox .field:not(.full) { grid-column: auto; }
+    .two-col { grid-template-columns: 1fr; }
+    select, button, input[type="text"], input[type="datetime-local"],
+    input[type="number"], textarea {
+      font-size:1rem;
+      min-height:2.4em;
+    }
+    .btn { padding:0.5em 0.75em; }
+    .row { gap:0.4em; }
+    #fileList { gap:4px; }
+    #map { height:180px; }
+  }
 </style>
 </head>
 <body>
