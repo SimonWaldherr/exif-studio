@@ -1,1302 +1,316 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="de">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>EXIF Studio – Reader</title>
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0c0f14">
-
-<!-- Leaflet (OpenStreetMap) -->
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-<!-- QR Code generator -->
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
-
-<style>
-  :root {
-    --bg: #0c0f14;
-    --panel:#121722;
-    --text:#e6eef7;
-    --accent:#4da3ff;
-    --border:#333b4c;
-  }
-  .light {
-    --bg:#fdfdfd;
-    --panel:#ffffff;
-    --text:#1c1e21;
-    --accent:#0077cc;
-    --border:#cfd3db;
-  }
-  body {
-    margin:0; font-family:sans-serif; background:var(--bg); color:var(--text);
-    display:flex; flex-direction:column; height:100vh;
-  }
-  header {
-    padding:0.5em 1em; background:var(--panel); border-bottom:1px solid var(--border);
-    display:flex; justify-content:space-between; align-items:center;
-  }
-  header h1 { margin:0; font-size:1.2em; }
-  header .controls { display:flex; gap:1em; align-items:center; }
-  select, button {
-    background:var(--panel); color:var(--text); border:1px solid var(--border);
-    padding:0.2em 0.5em; border-radius:4px; cursor:pointer;
-  }
-  main {
-    flex:1; display:flex; overflow:hidden;
-  }
-  #preview {
-    flex:1; display:flex; align-items:center; justify-content:center;
-    background:var(--panel); border-right:1px solid var(--border);
-  }
-  #preview img { max-width:100%; max-height:100%; object-fit:contain; transition:filter .12s ease; }
-  #exifPanel {
-    flex:1; overflow:auto; padding:1em;
-  }
-  table { border-collapse:collapse; width:100%; }
-  td, th { border:1px solid var(--border); padding:0.3em 0.5em; }
-  th { background:var(--panel); text-align:left; }
-  .toolbox { display:grid; gap:0.5rem; grid-template-columns: 1fr 1fr; margin-bottom:1rem; }
-  .toolbox .full { grid-column: 1 / -1; }
-  .field { display:flex; flex-direction:column; gap:0.25rem; }
-  .row { display:flex; gap:0.5rem; flex-wrap:wrap; }
-  .hint { color:#8a94a6; font-size:0.9em; }
-  .danger { border-color:#773838; color:#ffd8d8; }
-  .btn { padding:0.4em 0.6em; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text); cursor:pointer; }
-  .btn.primary { border-color: var(--accent); }
-  .btn.warn { border-color:#b36b00; }
-  input[type="text"], input[type="datetime-local"], input[type="number"], select, input[type="range"], textarea {
-    background:var(--panel); color:var(--text); border:1px solid var(--border);
-    padding:0.3em 0.4em; border-radius:4px;
-  }
-  textarea { min-height:64px; resize:vertical; }
-  #fileList { font-size:0.9em; color:#9aa4b3; margin-top:0.25rem; display:flex; gap:6px; flex-wrap:wrap; }
-  .file-item { border:1px solid var(--border); background:var(--panel); color:var(--text); padding:0.2em 0.5em; border-radius:4px; cursor:pointer; }
-  .file-item.active { border-color:var(--accent); color:var(--accent); }
-  .editable { background: transparent; }
-  .editable[contenteditable="true"] { outline: 1px dashed var(--accent); }
-
-  /* OSM map box */
-  #mapWrap { border:1px solid var(--border); border-radius:6px; overflow:hidden; background:var(--panel); }
-  #map { width:100%; height:220px; }
-  .two-col { display:grid; grid-template-columns: 1fr 1fr; gap:0.5rem; }
-
-  /* Mobile layout */
-  @media (max-width: 700px) {
-    body { height:auto; min-height:100vh; }
-    header { flex-wrap:wrap; gap:0.4em; padding:0.5em; }
-    header h1 { font-size:1em; flex:1 1 100%; }
-    header .controls { flex-wrap:wrap; gap:0.4em; width:100%; }
-    main { flex-direction:column; overflow:visible; }
-    #preview {
-      flex:none; width:100%; min-height:40vw; max-height:50vh;
-      border-right:none; border-bottom:1px solid var(--border);
-    }
-    #exifPanel { flex:none; width:100%; box-sizing:border-box; overflow:visible; }
-    .toolbox { grid-template-columns: 1fr; }
-    .toolbox .field:not(.full) { grid-column: auto; }
-    .two-col { grid-template-columns: 1fr; }
-    select, button, input[type="text"], input[type="datetime-local"],
-    input[type="number"], textarea {
-      font-size:1rem;
-      min-height:2.4em;
-    }
-    .btn { padding:0.5em 0.75em; }
-    .row { gap:0.4em; }
-    #fileList { gap:4px; }
-    #map { height:180px; }
-  }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="EXIF Studio 2.0 – private Bildmetadaten bearbeiten, schützen und exportieren.">
+  <meta name="theme-color" content="#0b1020">
+  <title>EXIF Studio 2.0 — Next Gen</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="styles.css?v=2.1.2">
 </head>
 <body>
-<header>
-  <h1 data-i18n="title"></h1>
-  <div class="controls">
-    <select id="langSelect">
-      <option value="de">Deutsch</option>
-      <option value="en">English</option>
-    </select>
-  <button id="themeToggle" data-i18n="theme_auto"></button>
-  <input type="file" id="fileInput" accept="image/*" multiple hidden>
-    <button onclick="document.getElementById('fileInput').click()" data-i18n="choose_file"></button>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#workspace" aria-label="EXIF Studio 2.0">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-copy"><strong>EXIF STUDIO</strong><small>2.0 · NEXT GEN</small></span>
+      </a>
+
+      <div class="privacy-pill"><span class="pulse-dot"></span><span data-i18n="localOnly">Bildverarbeitung lokal</span></div>
+
+      <div class="top-actions">
+        <label class="select-wrap" for="langSelect">
+          <span class="sr-only" data-i18n="language">Sprache</span>
+          <select id="langSelect" aria-label="Sprache">
+            <option value="de">DE</option>
+            <option value="en">EN</option>
+          </select>
+        </label>
+        <button class="icon-button" id="themeToggle" type="button" aria-label="Darstellung wechseln" title="Darstellung wechseln">
+          <span class="theme-icon" aria-hidden="true">◐</span>
+        </button>
+        <input id="fileInput" type="file" accept="image/*" multiple hidden>
+        <button class="button primary" id="chooseFiles" type="button">
+          <span aria-hidden="true">＋</span><span data-i18n="addImages">Bilder hinzufügen</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace" id="workspace">
+      <section class="stage-panel" aria-label="Bildvorschau">
+        <div class="stage-head">
+          <div>
+            <p class="eyebrow" data-i18n="workspaceLabel">ARBEITSFLÄCHE</p>
+            <h1 id="imageTitle" data-i18n="readyTitle">Bereit für dein Bild.</h1>
+          </div>
+          <div class="stage-head-actions" id="activeFileActions" hidden>
+            <button class="button ghost small" id="zoomOut" type="button" data-i18n="zoomOut">− Zoom</button>
+            <button class="button ghost small" id="zoomReset" type="button" data-i18n="fitImage">Einpassen</button>
+            <button class="button ghost small" id="zoomIn" type="button" data-i18n="zoomIn">+ Zoom</button>
+          </div>
+        </div>
+
+        <div class="preview-stage" id="dropZone" tabindex="0" role="button" aria-describedby="dropZoneHint">
+          <div class="grid-glow" aria-hidden="true"></div>
+          <div class="empty-state" id="emptyState">
+            <div class="empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none"><path d="M10 36.5 19.2 26l6.3 6.1 4.4-5 8.1 9.4H10Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="31.5" cy="17" r="3.5" stroke="currentColor" stroke-width="2.2"/><rect x="5" y="8" width="38" height="32" rx="5" stroke="currentColor" stroke-width="2.2"/></svg>
+            </div>
+            <h2 data-i18n="dropTitle">Bild hierher ziehen</h2>
+            <p id="dropZoneHint" data-i18n="dropBody">oder Dateien von deinem Gerät auswählen</p>
+            <button class="button primary" id="emptyChooseFiles" type="button"><span data-i18n="selectImages">Bilder auswählen</span></button>
+            <p class="format-note" data-i18n="formatNote">JPEG, PNG, WebP und weitere Browser-Formate</p>
+          </div>
+
+          <div class="image-canvas" id="imageCanvas" hidden>
+            <img id="previewImage" alt="">
+          </div>
+
+          <div class="drop-overlay" id="dropOverlay" aria-hidden="true">
+            <span class="drop-overlay-icon">↓</span>
+            <strong data-i18n="dropOverlay">Zum Import loslassen</strong>
+          </div>
+
+          <div class="image-badges" id="imageBadges" hidden>
+            <span class="image-badge" id="fileTypeBadge"></span>
+            <span class="image-badge" id="imageDimensionsBadge"></span>
+            <span class="image-badge" id="fileSizeBadge"></span>
+          </div>
+
+          <div class="before-after" id="beforeAfter" hidden>
+            <span data-i18n="previewAdjusted">Vorschau mit Anpassungen</span>
+          </div>
+        </div>
+
+        <div class="quick-actions" id="quickActions" hidden>
+          <button class="quick-action privacy" id="quickClean" type="button">
+            <span class="quick-action-icon" aria-hidden="true">✦</span>
+            <span><strong data-i18n="quickClean">Schnell bereinigen</strong><small data-i18n="quickCleanHint">Metadaten entfernen & herunterladen</small></span>
+          </button>
+          <button class="quick-action" id="goToMetadata" type="button">
+            <span class="quick-action-icon" aria-hidden="true">⌁</span>
+            <span><strong data-i18n="inspectMetadata">Metadaten prüfen</strong><small data-i18n="inspectMetadataHint">Details, Standort und Rechte ansehen</small></span>
+          </button>
+          <button class="quick-action" id="exportActive" type="button">
+            <span class="quick-action-icon" aria-hidden="true">↧</span>
+            <span><strong data-i18n="exportImage">Bild exportieren</strong><small data-i18n="exportImageHint">Deine aktuellen Einstellungen verwenden</small></span>
+          </button>
+        </div>
+      </section>
+
+      <aside class="inspector" aria-label="Bildwerkzeuge">
+        <div class="inspector-title-row">
+          <div>
+            <p class="eyebrow" data-i18n="studioLabel">STUDIO</p>
+            <h2 data-i18n="inspectorTitle">Bildkontrolle</h2>
+          </div>
+          <span class="file-count" id="fileCount">0</span>
+        </div>
+
+        <div class="tablist" role="tablist" aria-label="Bildwerkzeuge" aria-orientation="horizontal">
+          <button class="tab-button is-active" role="tab" aria-selected="true" aria-controls="overviewPanel" id="overviewTab" data-tab="overview" type="button" tabindex="0" data-i18n="tabOverview">Überblick</button>
+          <button class="tab-button" role="tab" aria-selected="false" aria-controls="metadataPanel" id="metadataTab" data-tab="metadata" type="button" tabindex="-1" data-i18n="tabMetadata">Metadaten</button>
+          <button class="tab-button" role="tab" aria-selected="false" aria-controls="editPanel" id="editTab" data-tab="edit" type="button" tabindex="-1" data-i18n="tabEdit">Bearbeiten</button>
+          <button class="tab-button" role="tab" aria-selected="false" aria-controls="exportPanel" id="exportTab" data-tab="export" type="button" tabindex="-1" data-i18n="tabExport">Export</button>
+        </div>
+
+        <div class="tab-panels">
+          <section class="tab-panel is-active" id="overviewPanel" role="tabpanel" aria-labelledby="overviewTab" data-panel="overview">
+            <div class="no-image-card" id="overviewEmpty">
+              <span class="no-image-symbol" aria-hidden="true">◌</span>
+              <h3 data-i18n="overviewEmptyTitle">Deine Bildzentrale</h3>
+              <p data-i18n="overviewEmptyBody">Importiere ein Bild, um Metadaten zu prüfen, anzupassen oder sicher zu entfernen.</p>
+            </div>
+
+            <div id="overviewContent" hidden>
+              <section class="privacy-card" id="privacyCard">
+                <div class="privacy-card-top">
+                  <div>
+                    <p class="section-kicker" data-i18n="privacyCheck">DATENSCHUTZ-CHECK</p>
+                    <h3 id="privacyHeadline">—</h3>
+                  </div>
+                  <span class="privacy-score" id="privacyScore">—</span>
+                </div>
+                <p id="privacyDescription" class="muted"></p>
+                <div class="privacy-signals" id="privacySignals"></div>
+              </section>
+
+              <section class="section-block">
+                <div class="section-heading"><h3 data-i18n="imageAtAGlance">Auf einen Blick</h3><button class="text-button" id="goToAllMetadata" type="button" data-i18n="allMetadata">Alle Metadaten</button></div>
+                <dl class="fact-list" id="factList"></dl>
+              </section>
+
+              <section class="section-block location-overview" id="locationOverview">
+                <div class="section-heading">
+                  <div>
+                    <p class="section-kicker" data-i18n="locationKicker">STANDORT</p>
+                    <h3 data-i18n="locationOverviewTitle">Auf der Karte</h3>
+                  </div>
+                  <button class="text-button" id="editLocationFromOverview" type="button" data-i18n="openLocationEditor">Koordinaten ändern</button>
+                </div>
+                <div class="location-summary" id="locationSummary">
+                  <span class="location-summary-icon" aria-hidden="true">⌖</span>
+                  <span id="locationSummaryText">—</span>
+                  <span class="location-export-status" id="locationExportStatus"></span>
+                </div>
+                <label class="map-autoshow-toggle">
+                  <input id="autoShowLocationMap" type="checkbox" checked>
+                  <span class="toggle"></span>
+                  <span><strong data-i18n="autoShowMap">Standort automatisch auf Karte zeigen</strong><small data-i18n="autoShowMapHint">Bei Bildern mit GPS-Daten laden</small></span>
+                </label>
+                <div class="overview-map-card" id="overviewMapCard" hidden>
+                  <div class="map-topline"><span data-i18n="mapHelp">Klicke auf die Karte oder verschiebe den Marker.</span><span class="map-provider" data-i18n="mapRenderEngine">Kartendarstellung</span></div>
+                  <div id="map" aria-label="Karte zur Wahl des Standorts"></div>
+                </div>
+                <p class="location-map-note" id="locationMapNote" hidden></p>
+              </section>
+
+              <section class="section-block export-summary">
+                <div class="section-heading"><h3 data-i18n="exportSetup">Export-Setup</h3><button class="text-button" id="goToExport" type="button" data-i18n="adjust">Anpassen</button></div>
+                <p id="exportSummary" class="muted"></p>
+              </section>
+            </div>
+          </section>
+
+          <section class="tab-panel" id="metadataPanel" role="tabpanel" aria-labelledby="metadataTab" data-panel="metadata" hidden>
+            <div class="panel-toolbar">
+              <label class="search-field">
+                <span aria-hidden="true">⌕</span>
+                <input id="metadataSearch" type="search" autocomplete="off" data-i18n-placeholder="searchMetadata" placeholder="Metadaten durchsuchen">
+              </label>
+              <button class="icon-button" id="copyMetadata" type="button" title="Metadaten kopieren" aria-label="Metadaten kopieren">⧉</button>
+            </div>
+            <p class="panel-intro" id="metadataIntro" data-i18n="metadataIntro">Die Werte werden ausschließlich in deinem Browser gelesen.</p>
+            <div class="metadata-list" id="metadataList"></div>
+          </section>
+
+          <section class="tab-panel" id="editPanel" role="tabpanel" aria-labelledby="editTab" data-panel="edit" hidden>
+            <form id="editForm" novalidate>
+              <section class="tool-section">
+                <div class="tool-section-heading"><div><p class="section-kicker" data-i18n="detailsKicker">ANGABEN</p><h3 data-i18n="editDetails">Bilddetails</h3></div><span class="jpeg-capability" id="metadataCapability">JPEG</span></div>
+                <p class="panel-intro" data-i18n="editDetailsIntro">Nur geänderte Werte werden beim Export geschrieben.</p>
+                <div class="form-grid">
+                  <label class="field wide"><span data-i18n="captureDate">Aufnahmedatum</span><input id="dtOriginal" data-draft-field="date" type="datetime-local"></label>
+                  <label class="field"><span data-i18n="artist">Urheber:in</span><input id="artist" data-draft-field="artist" type="text" autocomplete="off"></label>
+                  <label class="field"><span data-i18n="copyright">Copyright</span><input id="copyright" data-draft-field="copyright" type="text" autocomplete="off"></label>
+                  <label class="field"><span data-i18n="cameraMake">Kamerahersteller</span><input id="make" data-draft-field="make" type="text" autocomplete="off"></label>
+                  <label class="field"><span data-i18n="cameraModel">Kameramodell</span><input id="model" data-draft-field="model" type="text" autocomplete="off"></label>
+                  <label class="field"><span data-i18n="orientation">Ausrichtung</span>
+                    <select id="orientation" data-draft-field="orientation">
+                      <option value="" data-i18n="unchanged">Unverändert</option>
+                      <option value="1" data-i18n="orientationNormal">1 · Normal</option>
+                      <option value="2">2 · Mirror horizontal</option>
+                      <option value="3" data-i18n="orientation180">3 · 180°</option>
+                      <option value="4">4 · Mirror vertical</option>
+                      <option value="5">5 · Transpose</option>
+                      <option value="6" data-i18n="orientation90cw">6 · 90° rechts</option>
+                      <option value="7">7 · Transverse</option>
+                      <option value="8" data-i18n="orientation90ccw">8 · 90° links</option>
+                    </select>
+                  </label>
+                </div>
+              </section>
+
+              <section class="tool-section">
+                <div class="tool-section-heading"><div><p class="section-kicker" data-i18n="locationKicker">STANDORT</p><h3 data-i18n="locationTitle">GPS-Daten</h3></div><button class="text-button danger-text" id="clearLocation" type="button" data-i18n="removeLocation">Entfernen</button></div>
+                <p class="panel-intro" data-i18n="locationIntro">Passe den Standort präzise an oder entferne ihn vor dem Teilen.</p>
+                <div class="form-grid compact-grid">
+                  <label class="field"><span data-i18n="latitude">Breitengrad</span><input id="latitude" data-draft-field="latitude" type="number" inputmode="decimal" step="0.000001" min="-90" max="90" placeholder="48.137154"></label>
+                  <label class="field"><span data-i18n="longitude">Längengrad</span><input id="longitude" data-draft-field="longitude" type="number" inputmode="decimal" step="0.000001" min="-180" max="180" placeholder="11.576124"></label>
+                </div>
+                <div class="location-editor-note"><span aria-hidden="true">⌖</span><span data-i18n="locationMapInOverview">Die interaktive Karte befindet sich im Überblick.</span><button class="text-button" id="goToLocationOverview" type="button" data-i18n="goToMap">Zur Karte</button></div>
+              </section>
+
+              <section class="tool-section">
+                <div class="tool-section-heading"><div><p class="section-kicker" data-i18n="adjustmentsKicker">BILD</p><h3 data-i18n="adjustmentsTitle">Feine Anpassungen</h3></div><button class="text-button" id="resetAdjustments" type="button" data-i18n="reset">Zurücksetzen</button></div>
+                <div class="range-stack">
+                  <label class="range-field"><span><span data-i18n="brightness">Helligkeit</span><output for="brightness" id="brightnessValue">100%</output></span><input id="brightness" type="range" min="0" max="2" step="0.01" value="1"></label>
+                  <label class="range-field"><span><span data-i18n="contrast">Kontrast</span><output for="contrast" id="contrastValue">100%</output></span><input id="contrast" type="range" min="0" max="2" step="0.01" value="1"></label>
+                  <label class="range-field"><span><span data-i18n="saturation">Sättigung</span><output for="saturation" id="saturationValue">100%</output></span><input id="saturation" type="range" min="0" max="2" step="0.01" value="1"></label>
+                  <label class="range-field"><span><span data-i18n="hue">Farbton</span><output for="hue" id="hueValue">0°</output></span><input id="hue" type="range" min="-180" max="180" step="1" value="0"></label>
+                </div>
+              </section>
+            </form>
+          </section>
+
+          <section class="tab-panel" id="exportPanel" role="tabpanel" aria-labelledby="exportTab" data-panel="export" hidden>
+            <section class="tool-section no-top-padding">
+              <div class="tool-section-heading"><div><p class="section-kicker" data-i18n="deliveryKicker">AUSGABE</p><h3 data-i18n="deliveryTitle">Export vorbereiten</h3></div></div>
+              <p class="panel-intro" data-i18n="exportIntro">Lege fest, welche Informationen dein Bild begleiten dürfen.</p>
+              <fieldset class="choice-group" id="metadataPolicyGroup">
+                <legend class="sr-only" data-i18n="metadataPolicy">Metadaten-Strategie</legend>
+                <label class="choice-card is-selected"><input type="radio" name="metadataPolicy" value="clean"><span class="choice-icon privacy-icon">✦</span><span><strong data-i18n="policyClean">Alles entfernen</strong><small data-i18n="policyCleanHint">Sicher teilen — ohne EXIF, GPS oder Profil.</small></span></label>
+                <label class="choice-card"><input type="radio" name="metadataPolicy" value="selective" checked><span class="choice-icon">⌁</span><span><strong data-i18n="policySelective">Gezielt steuern</strong><small data-i18n="policySelectiveHint">Gewählte Daten behalten, entfernen oder ändern.</small></span></label>
+                <label class="choice-card"><input type="radio" name="metadataPolicy" value="preserve"><span class="choice-icon">⊹</span><span><strong data-i18n="policyPreserve">Original bewahren</strong><small data-i18n="policyPreserveHint">Metadaten unverändert mitnehmen, wo möglich.</small></span></label>
+              </fieldset>
+            </section>
+
+            <section class="tool-section" id="selectiveOptions">
+              <div class="tool-section-heading"><h3 data-i18n="removeCategories">Entfernen</h3></div>
+              <div class="toggle-grid">
+                <label class="toggle-row"><input id="removeGps" type="checkbox" checked><span class="toggle"></span><span><strong data-i18n="removeGps">Standort</strong><small>GPS</small></span></label>
+                <label class="toggle-row"><input id="removeMaker" type="checkbox"><span class="toggle"></span><span><strong data-i18n="removeMaker">Kamera-Notizen</strong><small>MakerNotes</small></span></label>
+                <label class="toggle-row"><input id="removeThumbnail" type="checkbox"><span class="toggle"></span><span><strong data-i18n="removeThumbnail">Vorschaubild</strong><small data-i18n="thumbnailHint">eingebettete Miniatur</small></span></label>
+                <label class="toggle-row"><input id="removeOrientation" type="checkbox"><span class="toggle"></span><span><strong data-i18n="removeOrientation">Ausrichtung</strong><small>Orientation</small></span></label>
+              </div>
+            </section>
+
+            <section class="tool-section">
+              <div class="tool-section-heading"><h3 data-i18n="imageOutput">Bildausgabe</h3></div>
+              <div class="form-grid compact-grid">
+                <label class="field"><span data-i18n="format">Format</span><select id="outputFormat"><option value="original" data-i18n="formatOriginal">Originalformat</option><option value="image/jpeg">JPEG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select></label>
+                <label class="field" id="qualityField"><span><span data-i18n="quality">Qualität</span> <output id="qualityValue">92%</output></span><input id="quality" type="range" min="0.5" max="1" step="0.01" value="0.92"></label>
+                <label class="field"><span data-i18n="maxWidth">Max. Breite</span><input id="maxWidth" type="number" min="0" step="1" placeholder="Original"></label>
+                <label class="field"><span data-i18n="maxHeight">Max. Höhe</span><input id="maxHeight" type="number" min="0" step="1" placeholder="Original"></label>
+              </div>
+              <label class="check-row"><input id="normalizeOrientation" type="checkbox" checked><span data-i18n="normalizeOrientation">Pixel automatisch ausrichten</span></label>
+            </section>
+
+            <section class="tool-section">
+              <div class="tool-section-heading"><div><p class="section-kicker">OPTIONAL</p><h3 data-i18n="qrTitle">QR-Wasserzeichen</h3></div><label class="switch-label"><input id="qrEnabled" type="checkbox"><span class="switch"></span><span class="sr-only" data-i18n="qrEnable">QR-Wasserzeichen aktivieren</span></label></div>
+              <div class="qr-options" id="qrOptions" hidden>
+                <div class="form-grid compact-grid">
+                  <label class="field"><span data-i18n="qrContent">Inhalt</span><select id="qrMode"><option value="manual" data-i18n="qrManual">Text oder Link</option><option value="auto" data-i18n="qrAuto">Bildinfos automatisch</option></select></label>
+                  <label class="field"><span data-i18n="qrPosition">Position</span><select id="qrPosition"><option value="br" data-i18n="bottomRight">Unten rechts</option><option value="bl" data-i18n="bottomLeft">Unten links</option><option value="tr" data-i18n="topRight">Oben rechts</option><option value="tl" data-i18n="topLeft">Oben links</option></select></label>
+                  <label class="field wide"><span data-i18n="qrText">Text oder URL</span><input id="qrText" type="text" placeholder="https://…" autocomplete="off"></label>
+                  <label class="field"><span><span data-i18n="qrSize">Größe</span> <output id="qrSizeValue">18%</output></span><input id="qrSize" type="range" min="6" max="35" step="1" value="18"></label>
+                  <label class="field"><span><span data-i18n="qrOpacity">Deckkraft</span> <output id="qrOpacityValue">92%</output></span><input id="qrOpacity" type="range" min="0.3" max="1" step="0.01" value="0.92"></label>
+                </div>
+              </div>
+            </section>
+          </section>
+        </div>
+
+        <footer class="inspector-footer" id="inspectorFooter">
+          <p id="exportHint" data-i18n="selectImageFirst">Wähle zuerst ein Bild aus.</p>
+          <button class="button primary wide-button" id="primaryExport" type="button" disabled><span aria-hidden="true">↧</span><span data-i18n="exportCurrent">Aktuelles Bild exportieren</span></button>
+        </footer>
+      </aside>
+    </main>
+
+    <section class="queue-bar" aria-label="Bildauswahl">
+      <div class="queue-header">
+        <div><p class="eyebrow" data-i18n="queueKicker">WARTESCHLANGE</p><h2><span id="queueCount">0</span> <span data-i18n="images">Bilder</span></h2></div>
+        <div class="queue-actions">
+          <button class="text-button" id="clearQueue" type="button" disabled data-i18n="clearAll">Alle entfernen</button>
+          <button class="button ghost small" id="batchExport" type="button" disabled><span data-i18n="exportAll">Alle exportieren</span><span class="shortcut-hint">ZIP</span></button>
+        </div>
+      </div>
+      <div class="queue-list" id="queueList">
+        <p class="queue-empty" data-i18n="queueEmpty">Importierte Bilder erscheinen hier.</p>
+      </div>
+    </section>
   </div>
-</header>
-<main>
-  <div id="preview"><span data-i18n="drop_here"></span></div>
-  <div id="exifPanel">
-    <h2 data-i18n="exif_data"></h2>
-    <div class="toolbox" id="toolbox">
-      <div class="field full">
-        <button class="btn warn" id="btnStripAll" data-i18n="remove_all_exif"></button>
-        <span class="hint" data-i18n="strip_hint"></span>
-      </div>
 
-      <div class="field full">
-        <strong data-i18n="overwrite_specific"></strong>
-        <span class="hint" id="jpegOnlyHint" data-i18n="note_jpeg_only"></span>
-      </div>
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-      <div class="field">
-        <label for="dtOriginal" data-i18n="field_datetime"></label>
-        <input id="dtOriginal" type="datetime-local" />
-      </div>
-      <div class="field">
-        <label for="artist" data-i18n="field_artist"></label>
-        <input id="artist" type="text" placeholder="" />
-      </div>
-
-      <div class="field">
-        <label for="make" data-i18n="field_make"></label>
-        <input id="make" type="text" placeholder="" />
-      </div>
-      <div class="field">
-        <label for="model" data-i18n="field_model"></label>
-        <input id="model" type="text" placeholder="" />
-      </div>
-
-      <div class="field">
-        <label for="lat" data-i18n="field_gpslat"></label>
-        <input id="lat" type="number" step="0.000001" min="-90" max="90" placeholder="" />
-      </div>
-      <div class="field">
-        <label for="lon" data-i18n="field_gpslon"></label>
-        <input id="lon" type="number" step="0.000001" min="-180" max="180" placeholder="" />
-      </div>
-
-      <!-- OpenStreetMap block -->
-      <div class="field full" id="mapWrap">
-        <div style="display:flex; align-items:center; justify-content:space-between; padding:0.4rem 0.5rem;">
-          <strong>OpenStreetMap</strong>
-          <span class="hint" data-i18n="map_hint"></span>
-        </div>
-        <div id="map"></div>
-        <div class="row" style="padding:0.4rem 0.5rem;">
-          <button class="btn" id="btnCenterMap" data-i18n="map_center_from_inputs"></button>
-          <button class="btn" id="btnUseMap" data-i18n="map_use_marker"></button>
-          <span class="hint" style="margin-left:auto;"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></span>
-        </div>
-      </div>
-
-      <div class="field">
-        <label for="orientation" data-i18n="field_orientation"></label>
-        <select id="orientation">
-          <option value="">—</option>
-          <option value="1">1 - Normal</option>
-          <option value="3">3 - 180°</option>
-          <option value="6">6 - 90° CW</option>
-          <option value="8">8 - 90° CCW</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="copyright" data-i18n="field_copyright"></label>
-        <input id="copyright" type="text" placeholder="" />
-      </div>
-
-      <div class="field full">
-        <div class="row">
-          <button class="btn primary" id="btnApplyOverwrite" data-i18n="apply_overwrite"></button>
-          <button class="btn" id="btnDownloadStripped" data-i18n="download_stripped"></button>
-        </div>
-      </div>
-
-      <!-- Minimal edits -->
-      <div class="field full">
-        <hr />
-        <strong data-i18n="edits_title"></strong>
-        <div class="two-col">
-          <div class="field">
-            <label for="edBrightness" data-i18n="ed_brightness"></label>
-            <input id="edBrightness" type="range" min="0" max="2" step="0.01" value="1" />
-          </div>
-          <div class="field">
-            <label for="edContrast" data-i18n="ed_contrast"></label>
-            <input id="edContrast" type="range" min="0" max="2" step="0.01" value="1" />
-          </div>
-          <div class="field">
-            <label for="edSaturation" data-i18n="ed_saturation"></label>
-            <input id="edSaturation" type="range" min="0" max="2" step="0.01" value="1" />
-          </div>
-          <div class="field">
-            <label for="edHue" data-i18n="ed_hue"></label>
-            <input id="edHue" type="range" min="0" max="360" step="1" value="0" />
-          </div>
-        </div>
-        <div class="row" style="margin-top:0.25rem;">
-          <button class="btn" id="btnResetEdits" data-i18n="ed_reset"></button>
-        </div>
-      </div>
-
-      <div class="field full">
-        <hr />
-        <strong data-i18n="export_options"></strong>
-      </div>
-      <div class="field">
-        <label for="format" data-i18n="field_format"></label>
-        <select id="format">
-          <option value="original" data-i18n="fmt_original"></option>
-          <option value="image/jpeg">JPEG</option>
-          <option value="image/png">PNG</option>
-          <option value="image/webp">WebP</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="quality" data-i18n="field_quality"></label>
-        <input id="quality" type="range" min="0.5" max="0.95" step="0.01" value="0.92" />
-      </div>
-      <div class="field">
-        <label for="maxW" data-i18n="field_maxw"></label>
-        <input id="maxW" type="number" min="0" step="1" placeholder="0 = auto" />
-      </div>
-      <div class="field">
-        <label for="maxH" data-i18n="field_maxh"></label>
-        <input id="maxH" type="number" min="0" step="1" placeholder="0 = auto" />
-      </div>
-      <div class="field full">
-        <label><input type="checkbox" id="rotatePixels"> <span data-i18n="field_rotate_pixels"></span></label>
-      </div>
-
-      <!-- QR watermark -->
-      <div class="field full">
-        <hr />
-        <strong data-i18n="qr_title"></strong>
-      </div>
-      <div class="field full">
-        <label><input type="checkbox" id="qrEnable"> <span data-i18n="qr_enable"></span></label>
-        <span class="hint" data-i18n="qr_hint"></span>
-      </div>
-      <div class="field">
-        <label for="qrMode" data-i18n="qr_mode"></label>
-        <select id="qrMode">
-          <option value="manual" data-i18n="qr_mode_manual"></option>
-          <option value="auto" data-i18n="qr_mode_auto"></option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="qrText" data-i18n="qr_text"></label>
-        <textarea id="qrText" placeholder="https://photos.app.goo.gl/..."></textarea>
-      </div>
-      <div class="field">
-        <label for="qrCorner" data-i18n="qr_corner"></label>
-        <select id="qrCorner">
-          <option value="br" data-i18n="qr_corner_br"></option>
-          <option value="bl" data-i18n="qr_corner_bl"></option>
-          <option value="tr" data-i18n="qr_corner_tr"></option>
-          <option value="tl" data-i18n="qr_corner_tl"></option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="qrSize" data-i18n="qr_size"></label>
-        <input id="qrSize" type="range" min="6" max="35" step="1" value="18" />
-      </div>
-      <div class="field">
-        <label for="qrMargin" data-i18n="qr_margin"></label>
-        <input id="qrMargin" type="range" min="0" max="60" step="1" value="12" />
-      </div>
-      <div class="field">
-        <label for="qrOpacity" data-i18n="qr_opacity"></label>
-        <input id="qrOpacity" type="range" min="0.3" max="1" step="0.01" value="0.92" />
-      </div>
-
-      <div class="field full">
-        <hr />
-        <strong data-i18n="selective_remove"></strong>
-      </div>
-      <div class="field full">
-        <label><input type="checkbox" id="stripAll"> <span data-i18n="strip_all"></span></label>
-      </div>
-      <div class="field">
-        <label><input type="checkbox" id="stripGPS"> <span>GPS</span></label>
-      </div>
-      <div class="field">
-        <label><input type="checkbox" id="stripThumb"> <span>Thumbnail</span></label>
-      </div>
-      <div class="field">
-        <label><input type="checkbox" id="stripMaker"> <span>MakerNotes</span></label>
-      </div>
-      <div class="field">
-        <label><input type="checkbox" id="stripOrientation"> <span>Orientation</span></label>
-      </div>
-
-      <div class="field full">
-        <hr />
-        <strong data-i18n="batch_title"></strong>
-        <div id="fileList"></div>
-        <div class="row">
-          <button class="btn" id="btnPrevImage" data-i18n="btn_prev"></button>
-          <button class="btn" id="btnNextImage" data-i18n="btn_next"></button>
-          <button class="btn primary" id="btnExportCurrent" data-i18n="btn_export_current"></button>
-          <button class="btn" id="btnExportBatch" data-i18n="btn_export_batch"></button>
-        </div>
-      </div>
-
-      <div class="field full">
-        <hr />
-        <label><input type="checkbox" id="inlineEditToggle"> <span data-i18n="inline_edit"></span></label>
-        <span class="hint" data-i18n="inline_edit_hint"></span>
-      </div>
-    </div>
-    <table id="exifTable"></table>
-  </div>
-</main>
-
-<script src="https://cdn.jsdelivr.net/npm/exifreader@4.15.0/dist/exif-reader.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/piexifjs@1.0.6/piexif.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script>
-// PWA registration
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', ()=>{
-    navigator.serviceWorker.register('sw.js').catch(()=>{});
-  });
-}
-</script>
-<script>
-const i18n = {
-  de: {
-    title: "EXIF Studio – Reader",
-    theme_auto: "Theme: Auto",
-    theme_light: "Theme: Hell",
-    theme_dark: "Theme: Dunkel",
-    choose_file: "Bild wählen",
-    drop_here: "Bild hier ablegen oder auswählen",
-    exif_data: "EXIF-Daten",
-    remove_all_exif: "Alle EXIF-Daten entfernen & herunterladen",
-    overwrite_specific: "Bestimmte Daten überschreiben (nur JPEG)",
-    apply_overwrite: "Überschreiben & herunterladen",
-    download_stripped: "Ohne Metadaten herunterladen",
-    field_datetime: "Aufnahmedatum (EXIF DateTimeOriginal)",
-    field_artist: "Künstler/Autor (Artist)",
-    field_copyright: "Copyright",
-    field_make: "Kamerahersteller (Make)",
-    field_model: "Kameramodell (Model)",
-    field_orientation: "Ausrichtung (Orientation)",
-    field_gpslat: "GPS Breite (Latitude)",
-    field_gpslon: "GPS Länge (Longitude)",
-    note_jpeg_only: "Hinweis: Überschreiben funktioniert nur bei JPEGs.",
-    strip_hint: "Tipp: Für alle Formate möglich, wird ggf. neu kodiert.",
-    no_exif_found: "Keine EXIF-Daten gefunden",
-    export_options: "Export-Optionen",
-    field_format: "Ziel-Format",
-    field_quality: "Qualität (JPEG/WebP)",
-    field_maxw: "Max. Breite (px)",
-    field_maxh: "Max. Höhe (px)",
-    field_rotate_pixels: "Pixel gemäß Orientation drehen und Orientation auf 1 setzen",
-    selective_remove: "Selektives Entfernen",
-    strip_all: "Alle Metadaten entfernen (überschreibt Selektiv-Optionen)",
-    batch_title: "Batch-Verarbeitung",
-    btn_export_current: "Aktuelles Bild exportieren",
-    btn_export_batch: "Alle exportieren (ZIP)",
-    inline_edit: "Inline-Edit-Modus im EXIF-Table aktivieren",
-    inline_edit_hint: "Klicke Werte (Artist/Make/Model/Copyright/DateTimeOriginal/Orientation), ändere sie und exportiere als JPEG.",
-    fmt_original: "Original",
-    btn_prev: "Zurück",
-    btn_next: "Weiter",
-
-    // Edits
-    edits_title: "Einfache Bearbeitung",
-    ed_brightness: "Helligkeit",
-    ed_contrast: "Kontrast",
-    ed_saturation: "Sättigung",
-    ed_hue: "Farbton (°)",
-    ed_reset: "Zurücksetzen",
-
-    // Map
-    map_hint: "Klick/Drag auf Karte: Marker setzen & verschieben.",
-    map_center_from_inputs: "Karte auf Lat/Lon zentrieren",
-    map_use_marker: "Marker → Felder übernehmen",
-
-    // QR
-    qr_title: "QR-Wasserzeichen",
-    qr_enable: "QR in das exportierte Bild einbetten",
-    qr_hint: "Manuell: z.B. Link zu einer Galerie. Auto: wichtige EXIF-Daten werden kodiert.",
-    qr_mode: "Inhalt",
-    qr_mode_manual: "Manuell (Text/Link)",
-    qr_mode_auto: "Automatisch (aus EXIF)",
-    qr_text: "Manueller Inhalt (Text/URL)",
-    qr_corner: "Position",
-    qr_corner_br: "Unten rechts",
-    qr_corner_bl: "Unten links",
-    qr_corner_tr: "Oben rechts",
-    qr_corner_tl: "Oben links",
-    qr_size: "Größe (% der kurzen Kante)",
-    qr_margin: "Abstand zum Rand (px)",
-    qr_opacity: "Deckkraft"
-  },
-  en: {
-    title: "EXIF Studio – Reader",
-    theme_auto: "Theme: Auto",
-    theme_light: "Theme: Light",
-    theme_dark: "Theme: Dark",
-    choose_file: "Choose Image",
-    drop_here: "Drop image here or choose",
-    exif_data: "EXIF Data",
-    remove_all_exif: "Remove all EXIF & download",
-    overwrite_specific: "Overwrite specific fields (JPEG only)",
-    apply_overwrite: "Apply overwrite & download",
-    download_stripped: "Download without metadata",
-    field_datetime: "Capture date (EXIF DateTimeOriginal)",
-    field_artist: "Artist/Author",
-    field_copyright: "Copyright",
-    field_make: "Camera Make",
-    field_model: "Camera Model",
-    field_orientation: "Orientation",
-    field_gpslat: "GPS Latitude",
-    field_gpslon: "GPS Longitude",
-    note_jpeg_only: "Note: Overwrite works for JPEG only.",
-    strip_hint: "Tip: Works for all formats by re-encoding if needed.",
-    no_exif_found: "No EXIF found",
-    export_options: "Export Options",
-    field_format: "Target format",
-    field_quality: "Quality (JPEG/WebP)",
-    field_maxw: "Max width (px)",
-    field_maxh: "Max height (px)",
-    field_rotate_pixels: "Rotate pixels by orientation and set orientation to 1",
-    selective_remove: "Selective removal",
-    strip_all: "Remove all metadata (overrides selective)",
-    batch_title: "Batch processing",
-    btn_export_current: "Export current image",
-    btn_export_batch: "Export all (ZIP)",
-    inline_edit: "Enable inline edit mode in EXIF table",
-    inline_edit_hint: "Click values (Artist/Make/Model/Copyright/DateTimeOriginal/Orientation), edit them, then export as JPEG.",
-    fmt_original: "Original",
-    btn_prev: "Previous",
-    btn_next: "Next",
-
-    // Edits
-    edits_title: "Simple Edits",
-    ed_brightness: "Brightness",
-    ed_contrast: "Contrast",
-    ed_saturation: "Saturation",
-    ed_hue: "Hue (°)",
-    ed_reset: "Reset",
-
-    // Map
-    map_hint: "Click/drag map: set & move marker.",
-    map_center_from_inputs: "Center map from inputs",
-    map_use_marker: "Use marker → inputs",
-
-    // QR
-    qr_title: "QR Watermark",
-    qr_enable: "Embed QR into exported image",
-    qr_hint: "Manual: paste a link. Auto: encodes key EXIF fields.",
-    qr_mode: "Content",
-    qr_mode_manual: "Manual (text/link)",
-    qr_mode_auto: "Automatic (from EXIF)",
-    qr_text: "Manual content (text/URL)",
-    qr_corner: "Position",
-    qr_corner_br: "Bottom right",
-    qr_corner_bl: "Bottom left",
-    qr_corner_tr: "Top right",
-    qr_corner_tl: "Top left",
-    qr_size: "Size (% of short edge)",
-    qr_margin: "Margin from edge (px)",
-    qr_opacity: "Opacity"
-  }
-};
-
-let themeState = "auto";
-function applyLang(lang) {
-  document.querySelectorAll("[data-i18n]").forEach(el=>{
-    const key=el.dataset.i18n;
-    el.textContent=i18n[lang][key]||key;
-  });
-  document.documentElement.lang=lang;
-  localStorage.setItem("lang",lang);
-}
-function applyTheme(state) {
-  themeState=state;
-  document.documentElement.classList.remove("light");
-  if(state==="light") document.documentElement.classList.add("light");
-  if(state==="auto") {
-    const prefersDark=window.matchMedia("(prefers-color-scheme: dark)").matches;
-    if(!prefersDark) document.documentElement.classList.add("light");
-  }
-  localStorage.setItem("theme",state);
-  updateThemeButton();
-}
-function updateThemeButton(){
-  const lang=document.documentElement.lang;
-  const btn=document.getElementById("themeToggle");
-  btn.textContent=i18n[lang]["theme_"+themeState];
-}
-
-// Initial load
-const savedLang=localStorage.getItem("lang")||navigator.language.slice(0,2);
-applyLang(savedLang in i18n?savedLang:"de");
-document.getElementById("langSelect").value=document.documentElement.lang;
-document.getElementById("langSelect").addEventListener("change",e=>{
-  applyLang(e.target.value); updateThemeButton();
-});
-
-const savedTheme=localStorage.getItem("theme")||"auto";
-applyTheme(savedTheme);
-document.getElementById("themeToggle").onclick=()=>{
-  if(themeState==="auto") applyTheme("light");
-  else if(themeState==="light") applyTheme("dark");
-  else applyTheme("auto");
-};
-
-// File handling
-const fileInput=document.getElementById("fileInput");
-fileInput.addEventListener("change",e=>{
-  if(e.target.files.length){
-    selectedFiles=Array.from(e.target.files);
-    currentIndex=0;
-    updateFileList();
-    loadImage(selectedFiles[currentIndex]);
-  }
-});
-const preview=document.getElementById("preview");
-preview.addEventListener("dragover",e=>{ e.preventDefault(); preview.style.outline="2px dashed var(--accent)";});
-preview.addEventListener("dragleave",e=>{ e.preventDefault(); preview.style.outline="none";});
-preview.addEventListener("drop",e=>{
-  e.preventDefault(); preview.style.outline="none";
-  if(e.dataTransfer.files.length){
-    selectedFiles=Array.from(e.dataTransfer.files).filter(f=>f.type.startsWith('image/'));
-    currentIndex=0;
-    updateFileList();
-    if(selectedFiles.length) loadImage(selectedFiles[currentIndex]);
-  }
-});
-
-let lastExifTags = {};
-function loadImage(file){
-  currentFile=file;
-  currentMime=file.type||"";
-  currentName=file.name||"image";
-  const url=URL.createObjectURL(file);
-  const img=document.createElement("img");
-  img.onload=()=>URL.revokeObjectURL(url);
-  img.src=url;
-  preview.innerHTML=""; preview.appendChild(img);
-  applyPreviewFilter();
-
-  file.arrayBuffer().then(buffer=>{
-    try{
-      const tags=ExifReader.load(buffer);
-      lastExifTags = tags || {};
-      renderExif(tags);
-      currentOrientation = Number(tags?.Orientation?.value || tags?.Orientation?.description) || 1;
-      //tryFillGpsInputsFromTags(tags);
-      //mapCenterFromInputs();
-      presetFormFromTags(tags);
-    }catch(err){
-      console.error(err);
-      renderExif({});
-      currentOrientation = 1;
-      lastExifTags = {};
-    }
-  });
-
-  const fr=new FileReader();
-  fr.onload=()=>{ currentDataURL=fr.result; updateOverwriteUiState(); };
-  fr.readAsDataURL(file);
-}
-
-function renderExif(tags){
-  const table=document.getElementById("exifTable");
-  table.innerHTML="";
-  if(Object.keys(tags).length===0){
-    const row=document.createElement("tr");
-    const td=document.createElement("td");
-    td.colSpan=2; td.textContent=i18n[document.documentElement.lang].no_exif_found;
-    row.appendChild(td); table.appendChild(row);
-    return;
-  }
-  for(const [tag,value] of Object.entries(tags)){
-    const row=document.createElement("tr");
-    const th=document.createElement("th"); th.textContent=tag;
-    const td=document.createElement("td");
-    let display;
-    if(value?.description) display=value.description;
-    else if(value?.value) display=Array.isArray(value.value)? value.value.join(", "): value.value;
-    else display=String(value);
-    td.textContent=display;
-    const editableTags = { Artist:'artist', Make:'make', Model:'model', Copyright:'copyright', DateTimeOriginal:'dtOriginal', Orientation:'orientation' };
-    if(document.getElementById('inlineEditToggle')?.checked && editableTags[tag]){
-      td.contentEditable = true; td.classList.add('editable');
-      td.addEventListener('input', ()=>{
-        const fieldId=editableTags[tag]; const inputEl=document.getElementById(fieldId);
-        if(!inputEl) return;
-        if(fieldId==='dtOriginal'){
-          const t=td.textContent.trim(); const m=t.match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2})(?::(\d{2}))?/);
-          if(m) inputEl.value = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`;
-        } else if(fieldId==='orientation'){
-          const v=parseInt(td.textContent.trim(),10); if(!isNaN(v)) inputEl.value=String(v);
-        } else { inputEl.value = td.textContent.trim(); }
-      });
-    }
-    row.appendChild(th); row.appendChild(td);
-    table.appendChild(row);
-  }
-}
-
-// State for editing/writing
-let currentFile=null;
-let currentDataURL=null; // data URL for JPEG piexif operations
-let currentMime="";
-let currentName="image";
-let currentOrientation=1;
-let selectedFiles=[];
-let currentIndex=0;
-
-// Map state
-let map=null, mapMarker=null;
-function initMap(){
-  if(map) return;
-  map = L.map('map', { zoomControl:true, attributionControl:true }).setView([0,0], 2);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; OpenStreetMap contributors'
-  }).addTo(map);
-  map.on('click', (e)=>{
-    setMarker(e.latlng.lat, e.latlng.lng);
-  });
-  // if container was hidden/zero height at first paint, fix sizing:
-  setTimeout(()=> map.invalidateSize(), 150);
-}
-function setMarker(lat, lon){
-  initMap();
-  if(!mapMarker){
-    mapMarker = L.marker([lat,lon], {draggable:true}).addTo(map);
-    mapMarker.on('dragend', ()=>{
-      const ll = mapMarker.getLatLng();
-      document.getElementById('lat').value = ll.lat.toFixed(6);
-      document.getElementById('lon').value = ll.lng.toFixed(6);
-    });
-  } else {
-    mapMarker.setLatLng([lat,lon]);
-  }
-  map.setView([lat,lon], Math.max(map.getZoom(), 13));
-}
-function mapCenterFromInputs(){
-  initMap();
-  const lat = parseFloat(document.getElementById('lat').value);
-  const lon = parseFloat(document.getElementById('lon').value);
-  if(!isNaN(lat) && !isNaN(lon)){
-    setMarker(lat, lon);
-  } else {
-    map.setView([0,0], 2);
-  }
-}
-function tryFillGpsInputsFromTags(tags){
-  const latEl = document.getElementById('lat');
-  const lonEl = document.getElementById('lon');
-  const already = (latEl.value!=='' || lonEl.value!=='');
-  if(already) return;
-
-  const latArr = tags?.GPSLatitude?.value;
-  const lonArr = tags?.GPSLongitude?.value;
-  const latRef = tags?.GPSLatitudeRef?.value;
-  const lonRef = tags?.GPSLongitudeRef?.value;
-  if(Array.isArray(latArr) && Array.isArray(lonArr)){
-    const lat = dmsToDecimalFromExifReader(latArr, latRef);
-    const lon = dmsToDecimalFromExifReader(lonArr, lonRef);
-    if(!isNaN(lat) && !isNaN(lon)){
-      latEl.value = lat.toFixed(6);
-      lonEl.value = lon.toFixed(6);
-    }
-  }
-}
-function dmsToDecimalFromExifReader(arr, ref){
-  // arr typically like [deg, min, sec] (numbers)
-  const deg = Number(arr[0]||0), min=Number(arr[1]||0), sec=Number(arr[2]||0);
-  let dec = deg + (min/60) + (sec/3600);
-  if(ref && (String(ref).toUpperCase()==='S' || String(ref).toUpperCase()==='W')) dec = -dec;
-  return dec;
-}
-document.getElementById('btnCenterMap').addEventListener('click', mapCenterFromInputs);
-document.getElementById('btnUseMap').addEventListener('click', ()=>{
-  if(mapMarker){
-    const ll = mapMarker.getLatLng();
-    document.getElementById('lat').value = ll.lat.toFixed(6);
-    document.getElementById('lon').value = ll.lng.toFixed(6);
-  }
-});
-['lat','lon'].forEach(id=>{
-  document.getElementById(id).addEventListener('change', mapCenterFromInputs);
-  document.getElementById(id).addEventListener('blur', mapCenterFromInputs);
-});
-initMap();
-
-// UI state toggles
-function updateOverwriteUiState(){
-  const isJpeg = /^image\/(jpe?g)$/i.test(currentMime) || (typeof currentDataURL==="string" && currentDataURL.startsWith("data:image/jpeg"));
-  document.getElementById("btnApplyOverwrite").disabled = !isJpeg;
-  document.getElementById("jpegOnlyHint").style.opacity = isJpeg?0.6:1;
-}
-
-function downloadDataURL(dataURL, filename){
-  const a=document.createElement('a');
-  a.href=dataURL; a.download=filename; document.body.appendChild(a); a.click(); a.remove();
-}
-
-function dataURLToBlob(dataURL){
-  const arr=dataURL.split(',');
-  const mime=arr[0].match(/:(.*?);/)[1];
-  const bstr=atob(arr[1]);
-  let n=bstr.length; const u8=new Uint8Array(n);
-  while(n--){ u8[n]=bstr.charCodeAt(n); }
-  return new Blob([u8],{type:mime});
-}
-
-// Edits preview and filter building
-function buildFilterString(){
-  const b = parseFloat(document.getElementById('edBrightness').value)||1;
-  const c = parseFloat(document.getElementById('edContrast').value)||1;
-  const s = parseFloat(document.getElementById('edSaturation').value)||1;
-  const h = parseFloat(document.getElementById('edHue').value)||0;
-  return `brightness(${b}) contrast(${c}) saturate(${s}) hue-rotate(${h}deg)`;
-}
-function applyPreviewFilter(){
-  const img=preview.querySelector('img');
-  if(!img) return;
-  img.style.filter = buildFilterString();
-}
-['edBrightness','edContrast','edSaturation','edHue'].forEach(id=>{
-  document.getElementById(id).addEventListener('input', applyPreviewFilter);
-});
-document.getElementById('btnResetEdits').addEventListener('click', ()=>{
-  document.getElementById('edBrightness').value = 1;
-  document.getElementById('edContrast').value = 1;
-  document.getElementById('edSaturation').value = 1;
-  document.getElementById('edHue').value = 0;
-  applyPreviewFilter();
-});
-
-// QR helpers
-function getAutoQRContent(tags){
-  const get = (k)=> (tags?.[k]?.description ?? tags?.[k]?.value ?? null);
-  const exif = {
-    DateTimeOriginal: get('DateTimeOriginal'),
-    Make: get('Make'),
-    Model: get('Model'),
-    FNumber: get('FNumber'),
-    FocalLength: get('FocalLength'),
-    ExposureTime: get('ExposureTime'),
-    ISO: (get('PhotographicSensitivity') || get('ISOSpeedRatings') || get('ISO')),
-    GPSLatitude: document.getElementById('lat').value || null,
-    GPSLongitude: document.getElementById('lon').value || null
-  };
-  // Compact text block, one per line.
-  const lines = [];
-  for (const [k,v] of Object.entries(exif)){
-    if(v!=null && String(v).toString().trim()!=='') lines.push(`${k}: ${v}`);
-  }
-  return lines.join('\n');
-}
-function drawQrOnCanvas(ctx, cw, ch){
-  const enabled = document.getElementById('qrEnable').checked;
-  if(!enabled) return;
-  const mode = document.getElementById('qrMode').value;
-  const text = mode==='manual' ? (document.getElementById('qrText').value||'') : getAutoQRContent(lastExifTags);
-  if(!text) return;
-
-  const shortEdge = Math.min(cw, ch);
-  const pct = parseInt(document.getElementById('qrSize').value,10) || 18;
-  const sizePx = Math.round(shortEdge * (pct/100));
-  const margin = parseInt(document.getElementById('qrMargin').value,10) || 12;
-  const alpha = parseFloat(document.getElementById('qrOpacity').value) || 0.92;
-  const corner = document.getElementById('qrCorner').value || 'br';
-
-  // Render QR to offscreen canvas
-  const off = document.createElement('canvas');
-  off.width = sizePx; off.height = sizePx;
-  // Clear to transparent then draw QR
-  const octx = off.getContext('2d');
-  octx.clearRect(0,0,off.width,off.height);
-  // qrcode lib draws to a canvas we provide
-  return new Promise((resolve)=>{
-    QRCode.toCanvas(off, text, { errorCorrectionLevel:'M', margin: 1, width: sizePx }, ()=>{
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      let x = margin, y = margin;
-      if(corner==='tr'){ x = cw - sizePx - margin; y = margin; }
-      if(corner==='tl'){ x = margin; y = margin; }
-      if(corner==='br'){ x = cw - sizePx - margin; y = ch - sizePx - margin; }
-      if(corner==='bl'){ x = margin; y = ch - sizePx - margin; }
-      ctx.drawImage(off, x, y, sizePx, sizePx);
-      ctx.restore();
-      resolve();
-    });
-  });
-}
-
-// Re-encode with rotation, scaling, edits, and QR
-async function canvasReencode(imgEl, mimeDesired){
-  const c=document.createElement('canvas');
-  let w=imgEl.naturalWidth||imgEl.width; let h=imgEl.naturalHeight||imgEl.height;
-  let targetW=w, targetH=h;
-  const maxW=parseInt(document.getElementById('maxW')?.value||'0',10);
-  const maxH=parseInt(document.getElementById('maxH')?.value||'0',10);
-  const rotate=document.getElementById('rotatePixels')?.checked;
-  const orientation=currentOrientation||1;
-
-  if(maxW>0 || maxH>0){
-    const ratio=Math.min(maxW>0? maxW/w : 1, maxH>0? maxH/h : 1);
-    if(ratio<1){ targetW=Math.round(w*ratio); targetH=Math.round(h*ratio); }
-  }
-  const swap = rotate && [5,6,7,8].includes(orientation);
-  c.width = swap ? targetH : targetW;
-  c.height = swap ? targetW : targetH;
-  const ctx=c.getContext('2d');
-
-  // Apply pixel rotation transforms (before draw)
-  if(rotate){
-    switch(orientation){
-      case 2: ctx.translate(c.width,0); ctx.scale(-1,1); break;
-      case 3: ctx.translate(c.width,c.height); ctx.rotate(Math.PI); break;
-      case 4: ctx.translate(0,c.height); ctx.scale(1,-1); break;
-      case 5: ctx.rotate(0.5*Math.PI); ctx.scale(1,-1); break;
-      case 6: ctx.translate(c.width,0); ctx.rotate(0.5*Math.PI); break;
-      case 7: ctx.rotate(1.5*Math.PI); ctx.scale(1,-1); ctx.translate(-c.height,0); break;
-      case 8: ctx.translate(0,c.height); ctx.rotate(-0.5*Math.PI); break;
-      default: break;
-    }
-  }
-
-  // Minimal edits via canvas filter
-  ctx.filter = buildFilterString();
-  ctx.drawImage(imgEl, 0, 0, targetW, targetH);
-
-  // QR overlay
-  await drawQrOnCanvas(ctx, c.width, c.height);
-
-  try {
-    const q=parseFloat(document.getElementById('quality')?.value||'0.92');
-    return c.toDataURL(mimeDesired||currentMime||'image/jpeg', q);
-  } catch (e) {
-    return c.toDataURL('image/jpeg', 0.92);
-  }
-}
-
-function toExifDateTimeLocal(dtLocal){
-  if(!dtLocal) return null;
-  const [d,t]=dtLocal.split('T');
-  if(!d||!t) return null;
-  const [Y,M,D]=d.split('-');
-  const [h,m]=t.split(':');
-  const s='00';
-  return `${Y}:${M}:${D} ${h}:${m}:${s}`;
-}
-
-function decimalToDmsRational(dec){
-  if(dec==null || dec==="") return null;
-  const abs=Math.abs(Number(dec));
-  const deg=Math.floor(abs);
-  const minFloat=(abs-deg)*60;
-  const min=Math.floor(minFloat);
-  const sec=(minFloat-min)*60;
-  const secNum=Math.round(sec*100);
-  return [ [deg,1],[min,1],[secNum,100] ];
-}
-
-function updateFileList(){
-  const el=document.getElementById('fileList');
-  if(!el) return;
-  el.innerHTML='';
-  if(!selectedFiles.length) return;
-  selectedFiles.forEach((f, i)=>{
-    const b=document.createElement('button');
-    b.type='button'; b.className='file-item'+(i===currentIndex?' active':'');
-    b.textContent=f.name;
-    b.title=f.name;
-    b.addEventListener('click', ()=> loadImageAtIndex(i));
-    el.appendChild(b);
-  });
-}
-
-function loadImageAtIndex(i){
-  if(i<0 || i>=selectedFiles.length) return;
-  currentIndex=i;
-  loadImage(selectedFiles[i]);
-  updateFileList();
-}
-
-function prevImage(){ if(selectedFiles.length) loadImageAtIndex(Math.max(0, currentIndex-1)); }
-function nextImage(){ if(selectedFiles.length) loadImageAtIndex(Math.min(selectedFiles.length-1, currentIndex+1)); }
-
-function resolveOutputFormat(mime){
-  const fmtSel=document.getElementById('format')?.value;
-  if(!fmtSel || fmtSel==='original') return mime||'image/jpeg';
-  return fmtSel;
-}
-
-function getOverwriteFields(){
-  return {
-    dtLocal: document.getElementById('dtOriginal')?.value||'',
-    artist: document.getElementById('artist')?.value||'',
-    make: document.getElementById('make')?.value||'',
-    model: document.getElementById('model')?.value||'',
-    copyright: document.getElementById('copyright')?.value||'',
-    lat: document.getElementById('lat')?.value||'',
-    lon: document.getElementById('lon')?.value||'',
-    orientation: document.getElementById('orientation')?.value||''
-  };
-}
-
-function applySelectiveRemoval(exifObj){
-  const stripAll = document.getElementById('stripAll')?.checked;
-  const stripGPS = document.getElementById('stripGPS')?.checked;
-  const stripThumb = document.getElementById('stripThumb')?.checked;
-  const stripMaker = document.getElementById('stripMaker')?.checked;
-  const stripOrientation = document.getElementById('stripOrientation')?.checked;
-  if(stripAll){
-    exifObj['0th']={}; exifObj['Exif']={}; exifObj['GPS']={}; exifObj['Interop']={}; exifObj['1st']={}; exifObj['thumbnail']=null;
-    return exifObj;
-  }
-  const zeroth=exifObj['0th']||{}; const exif=exifObj['Exif']||{};
-  if(stripGPS){ exifObj['GPS']={}; }
-  if(stripThumb){ exifObj['thumbnail']=null; exifObj['1st']={}; }
-  if(stripMaker && piexif && piexif.ExifIFD) delete exif[piexif.ExifIFD.MakerNote];
-  if(stripOrientation && piexif && piexif.ImageIFD) delete zeroth[piexif.ImageIFD.Orientation];
-  exifObj['0th']=zeroth; exifObj['Exif']=exif; return exifObj;
-}
-
-function buildExifFromOverwrite(base){
-  const exifObj = base || { '0th':{}, 'Exif':{}, 'GPS':{} };
-  const fields=getOverwriteFields();
-  const zeroth=exifObj['0th']||{}; const exif=exifObj['Exif']||{}; const gps=exifObj['GPS']||{};
-  if(fields.dtLocal){ const dt=toExifDateTimeLocal(fields.dtLocal); if(dt){ exif[piexif.ExifIFD.DateTimeOriginal]=dt; exif[piexif.ExifIFD.DateTimeDigitized]=dt; zeroth[piexif.ImageIFD.DateTime]=dt; } }
-  if(fields.artist) zeroth[piexif.ImageIFD.Artist]=fields.artist;
-  if(fields.make) zeroth[piexif.ImageIFD.Make]=fields.make;
-  if(fields.model) zeroth[piexif.ImageIFD.Model]=fields.model;
-  if(fields.copyright) zeroth[piexif.ImageIFD.Copyright]=fields.copyright;
-  if(fields.orientation) zeroth[piexif.ImageIFD.Orientation]=parseInt(fields.orientation,10);
-  if(fields.lat!=='' && fields.lon!==''){
-    const latNum=Number(fields.lat); const lonNum=Number(fields.lon);
-    gps[piexif.GPSIFD.GPSLatitudeRef] = latNum>=0? 'N':'S';
-    gps[piexif.GPSIFD.GPSLongitudeRef] = lonNum>=0? 'E':'W';
-    gps[piexif.GPSIFD.GPSLatitude] = decimalToDmsRational(latNum);
-    gps[piexif.GPSIFD.GPSLongitude] = decimalToDmsRational(lonNum);
-  }
-  exifObj['0th']=zeroth; exifObj['Exif']=exif; exifObj['GPS']=gps; return exifObj;
-}
-
-async function processOneFile(file){
-  const formatOut = resolveOutputFormat(file.type);
-  const arrayBuffer = await file.arrayBuffer();
-  let tags={}; let orientation=1;
-  try { tags=ExifReader.load(arrayBuffer)||{}; orientation=Number(tags?.Orientation?.value||tags?.Orientation?.description)||1; } catch {}
-  const imgEl=document.createElement('img');
-  const dataURL = await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(file); });
-  imgEl.src = dataURL;
-  await new Promise(r=>{ imgEl.onload=r; imgEl.onerror=r; });
-
-  const wantRotate = document.getElementById('rotatePixels')?.checked;
-  const stripAll = document.getElementById('stripAll')?.checked;
-  const isJpegIn = /^image\/(jpe?g)$/i.test(file.type) || String(dataURL).startsWith('data:image/jpeg');
-  const isJpegOut = formatOut==='image/jpeg' || (formatOut==='original' && isJpegIn);
-
-  let outDataURL = null;
-  const willReencode = (document.getElementById('format')?.value||'original')!=='original' || wantRotate || parseInt(document.getElementById('maxW')?.value||'0',10)>0 || parseInt(document.getElementById('maxH')?.value||'0',10)>0 || true; // true because edits/QR require canvas
-
-  // We always go through canvas now (to apply edits/QR)
-  outDataURL = await canvasReencode(imgEl, formatOut==='original'? file.type : formatOut);
-
-  if(isJpegOut){
-    // Optionally insert EXIF back
-    const hasOverwrite = Object.values(getOverwriteFields()).some(v=>String(v||'').length>0);
-    const needOrientationOne = wantRotate;
-    const needInsert = (!stripAll) && (hasOverwrite || needOrientationOne);
-    if(needInsert){
-      try {
-        const exifObj = buildExifFromOverwrite({ '0th':{}, 'Exif':{}, 'GPS':{} });
-        if(needOrientationOne){ exifObj['0th'][piexif.ImageIFD.Orientation]=1; }
-        const exifBytes=piexif.dump(exifObj);
-        outDataURL = piexif.insert(exifBytes, outDataURL);
-      } catch(e){ console.warn('Insert EXIF after re-encode failed', e); }
-    } else if(stripAll){
-      try {
-        outDataURL = piexif.remove(outDataURL);
-      } catch(e){}
-    }
-  }
-
-  const base = file.name.replace(/\.[^.]+$/, '');
-  const ext = (formatOut==='original'? (file.type.split('/')[1]||'jpg') : formatOut.split('/')[1]).replace('jpeg','jpg');
-  const suffix = stripAll? 'clean' : 'export';
-  const outName = `${base}-${suffix}.${ext}`;
-  return { dataURL: outDataURL, name: outName };
-}
-
-async function exportCurrent(){
-  if(!currentFile){ return; }
-  const {dataURL, name} = await processOneFile(currentFile);
-  downloadDataURL(dataURL, name);
-  try{ const ab=await dataURLToBlob(dataURL).arrayBuffer(); const tags=ExifReader.load(ab); renderExif(tags); } catch {}
-}
-
-async function exportBatch(){
-  if(!selectedFiles.length){ return; }
-  if(selectedFiles.length===1){ return exportCurrent(); }
-  const zip = new JSZip();
-  for(const f of selectedFiles){
-    try{
-      const {dataURL, name} = await processOneFile(f);
-      const b = dataURLToBlob(dataURL);
-      zip.file(name, b);
-    } catch(e) { console.warn('Failed processing', f.name, e); }
-  }
-  const blob = await zip.generateAsync({type:'blob'});
-  const url = URL.createObjectURL(blob);
-  const a=document.createElement('a'); a.href=url; a.download='exif-studio-export.zip'; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(()=>URL.revokeObjectURL(url), 2000);
-}
-
-// Button actions
-document.getElementById('btnStripAll').addEventListener('click', async ()=>{
-  if(!preview.querySelector('img')) return;
-  const img=preview.querySelector('img');
-  const out=await canvasReencode(img, currentMime); // now via canvas, includes edits/QR
-  const ext=(currentMime.split('/')[1]||'jpg').replace('jpeg','jpg');
-  const filename=(currentName?.replace(/\.[^.]+$/, '')||'image')+`-no-meta.${ext}`;
-  downloadDataURL(out, filename);
-  try {
-    const ab=await dataURLToBlob(out).arrayBuffer();
-    const tags=ExifReader.load(ab);
-    renderExif(tags);
-  } catch {}
-});
-
-document.getElementById('btnDownloadStripped').addEventListener('click', async ()=>{
-  const img=preview.querySelector('img'); if(!img) return;
-  const out=await canvasReencode(img, currentMime);
-  const ext=(currentMime.split('/')[1]||'jpg').replace('jpeg','jpg');
-  const filename=(currentName?.replace(/\.[^.]+$/, '')||'image')+`-no-meta.${ext}`;
-  downloadDataURL(out, filename);
-});
-
-document.getElementById('btnApplyOverwrite').addEventListener('click', async ()=>{
-  if(!currentDataURL || !currentDataURL.startsWith('data:image/jpeg')) return;
-  try {
-    const exifObj = piexif.load(currentDataURL);
-    const zeroth = exifObj['0th'] || {}; // IFD0
-    const exif = exifObj['Exif'] || {};
-    const gps = exifObj['GPS'] || {};
-
-    const dtLocal = document.getElementById('dtOriginal').value;
-    const artist = document.getElementById('artist').value;
-    const make = document.getElementById('make').value;
-    const model = document.getElementById('model').value;
-    const cr = document.getElementById('copyright').value;
-    const lat = document.getElementById('lat').value;
-    const lon = document.getElementById('lon').value;
-    const orient = document.getElementById('orientation').value;
-
-    if(dtLocal){
-      const dt = toExifDateTimeLocal(dtLocal);
-      if(dt){
-        exif[piexif.ExifIFD.DateTimeOriginal] = dt;
-        exif[piexif.ExifIFD.DateTimeDigitized] = dt;
-        zeroth[piexif.ImageIFD.DateTime] = dt;
-      }
-    }
-    if(artist) zeroth[piexif.ImageIFD.Artist] = artist;
-    if(make) zeroth[piexif.ImageIFD.Make] = make;
-    if(model) zeroth[piexif.ImageIFD.Model] = model;
-    if(cr) zeroth[piexif.ImageIFD.Copyright] = cr;
-    if(orient) zeroth[piexif.ImageIFD.Orientation] = parseInt(orient,10);
-
-    if(lat!=='' && lon!==''){
-      const latNum = Number(lat); const lonNum = Number(lon);
-      const latRef = latNum>=0? 'N':'S';
-      const lonRef = lonNum>=0? 'E':'W';
-      gps[piexif.GPSIFD.GPSLatitudeRef] = latRef;
-      gps[piexif.GPSIFD.GPSLongitudeRef] = lonRef;
-      gps[piexif.GPSIFD.GPSLatitude] = decimalToDmsRational(latNum);
-      gps[piexif.GPSIFD.GPSLongitude] = decimalToDmsRational(lonNum);
-    }
-
-    exifObj['0th']=zeroth; exifObj['Exif']=exif; exifObj['GPS']=gps;
-    const exifBytes = piexif.dump(exifObj);
-    const newDataURL = piexif.insert(exifBytes, currentDataURL);
-
-    const outName=(currentName?.replace(/\.[^.]+$/, '')||'image')+'-exif.jpg';
-    downloadDataURL(newDataURL, outName);
-
-    // Update preview and EXIF table
-    const img=preview.querySelector('img'); if(img){ img.src=newDataURL; applyPreviewFilter(); }
-    try{
-      const ab=await dataURLToBlob(newDataURL).arrayBuffer();
-      const tags=ExifReader.load(ab); renderExif(tags);
-      currentDataURL=newDataURL; currentMime='image/jpeg';
-    }catch{}
-  } catch (e){
-    console.error('Overwrite failed', e);
-  }
-});
-document.getElementById('btnExportCurrent').addEventListener('click', ()=>{ exportCurrent(); });
-document.getElementById('btnExportBatch').addEventListener('click', ()=>{ exportBatch(); });
-document.getElementById('inlineEditToggle').addEventListener('change', ()=>{
-  if(currentFile){ currentFile.arrayBuffer().then(b=>{ try{ renderExif(ExifReader.load(b)); }catch{ renderExif({}); } }); }
-});
-document.getElementById('btnPrevImage').addEventListener('click', prevImage);
-document.getElementById('btnNextImage').addEventListener('click', nextImage);
-document.addEventListener('keydown', (e)=>{
-  if(document.activeElement && (document.activeElement.tagName==='INPUT' || document.activeElement.isContentEditable || document.activeElement.tagName==='TEXTAREA')) return;
-  if(e.key==='ArrowLeft'){ prevImage(); }
-  if(e.key==='ArrowRight'){ nextImage(); }
-});
-</script>
-  <script>
-  function parseRationalComponent(comp){
-    // akzeptiert: number, "123.45", [num, den], {numerator,denominator}, {value:...}
-    if(comp == null) return 0;
-    if(typeof comp === 'number') return comp;
-    if(typeof comp === 'string') {
-      const n = parseFloat(comp.replace(',', '.'));
-      if(!isNaN(n)) return n;
-    }
-    if(Array.isArray(comp) && comp.length === 2 && typeof comp[0] !== 'undefined'){
-      const num = Number(comp[0]);
-      const den = Number(comp[1]) || 1;
-      if(!isNaN(num) && !isNaN(den) && den !== 0) return num/den;
-    }
-    if(typeof comp === 'object'){
-      // common shape from some parsers: {numerator:..., denominator:...}
-      if('numerator' in comp && 'denominator' in comp){
-        const num = Number(comp.numerator), den = Number(comp.denominator) || 1;
-        if(!isNaN(num) && !isNaN(den) && den !== 0) return num/den;
-      }
-      // sometimes value property exists
-      if('value' in comp){
-        return parseRationalComponent(comp.value);
-      }
-      // sometimes it's an array inside the object
-      if(Array.isArray(comp.value) && comp.value.length) return parseRationalComponent(comp.value);
-    }
-    // fallback: try to coerce to number
-    const n2 = parseFloat(String(comp).replace(/[^\d\.\-\/,]+/g, '').replace(',', '.'));
-    if(!isNaN(n2)) return n2;
-    return 0;
-  }
-  
-  function parseDmsArrayToDecimal(arrLike, ref){
-    // arrLike is usually [deg, min, sec] but each element may be rational/object/number/string
-    if(!arrLike) return NaN;
-    // if someone passed a single number already (decimal)
-    if(typeof arrLike === 'number') return arrLike;
-    // if it's a string like "12°34'56.78\""
-    if(typeof arrLike === 'string'){
-      const m = arrLike.match(/(-?\d+[\.,]?\d*)/g);
-      if(m && m.length >= 1){
-        const nums = m.map(x=>parseFloat(x.replace(',', '.')));
-        const deg = nums[0] || 0;
-        const min = nums[1] || 0;
-        const sec = nums[2] || 0;
-        let dec = Math.abs(deg) + (min/60) + (sec/3600);
-        if(String(arrLike).toUpperCase().includes('S') || String(arrLike).toUpperCase().includes('W') || String(arrLike).trim().startsWith('-')) dec = -dec;
-        return dec;
-      }
-      return parseFloat(arrLike.replace(',', '.')) || NaN;
-    }
-    // If it's an array
-    if(Array.isArray(arrLike)){
-      const deg = parseRationalComponent(arrLike[0]);
-      const min = parseRationalComponent(arrLike[1]);
-      const sec = parseRationalComponent(arrLike[2]);
-      if(isNaN(deg)) return NaN;
-      let dec = Math.abs(deg) + ( (isNaN(min) ? 0 : min) / 60 ) + ( (isNaN(sec) ? 0 : sec) / 3600 );
-      if(ref && (String(ref).toUpperCase() === 'S' || String(ref).toUpperCase() === 'W')) dec = -dec;
-      return dec;
-    }
-    // If it's an object with .value that is array or string
-    if(typeof arrLike === 'object'){
-      if('value' in arrLike) return parseDmsArrayToDecimal(arrLike.value, ref);
-      if('description' in arrLike) return parseDmsArrayToDecimal(arrLike.description, ref);
-    }
-    return NaN;
-  }
-  
-  function getTagValue(tags, key){
-    // convenience: akzeptiere .value, .description oder direkten Wert
-    const t = tags?.[key];
-    if(!t) return null;
-    if('value' in t) return t.value;
-    if('description' in t) return t.description;
-    return t;
-  }
-  
-  function presetFormFromTags(tags){
-    // Text fields
-    const dt = getTagValue(tags, 'DateTimeOriginal') || getTagValue(tags, 'DateTime') || '';
-    const artist = getTagValue(tags, 'Artist') || '';
-    const make = getTagValue(tags, 'Make') || '';
-    const model = getTagValue(tags, 'Model') || '';
-    const cr = getTagValue(tags, 'Copyright') || '';
-    const oriTag = getTagValue(tags, 'Orientation') || '';
-    
-    const dtInput = document.getElementById('dtOriginal');
-    const artistEl = document.getElementById('artist');
-    const makeEl = document.getElementById('make');
-    const modelEl = document.getElementById('model');
-    const crEl = document.getElementById('copyright');
-    const oriEl = document.getElementById('orientation');
-    
-    // Date formatting "YYYY:MM:DD HH:MM:SS" -> local input
-    if(dt && typeof dt === 'string'){
-      const m = dt.match(/^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2})/);
-      if(m) dtInput.value = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`;
-      else dtInput.value = '';
-    } else dtInput.value = '';
-    
-    artistEl.value = String(artist || '');
-    makeEl.value = String(make || '');
-    modelEl.value = String(model || '');
-    crEl.value = String(cr || '');
-    
-    // Orientation: try to extract number
-    const oriNum = parseInt(String(oriTag || '').match(/\d+/)?.[0] || '', 10);
-    oriEl.value = (!isNaN(oriNum) ? String(oriNum) : '');
-    
-    // GPS - many possible formats
-    const latTag = tags?.GPSLatitude || tags?.GPSLatitudeRef ? tags?.GPSLatitude : getTagValue(tags, 'GPSLatitude');
-    const lonTag = tags?.GPSLongitude || tags?.GPSLongitudeRef ? tags?.GPSLongitude : getTagValue(tags, 'GPSLongitude');
-    const latRefTag = getTagValue(tags, 'GPSLatitudeRef') || tags?.GPSLatitudeRef;
-    const lonRefTag = getTagValue(tags, 'GPSLongitudeRef') || tags?.GPSLongitudeRef;
-    
-    // Extract raw arrays/strings
-    const rawLat = latTag?.value ?? (latTag?.description ?? latTag) ?? null;
-    const rawLon = lonTag?.value ?? (lonTag?.description ?? lonTag) ?? null;
-    const latRef = (latRefTag && (latRefTag.value ?? latRefTag.description ?? latRefTag)) || null;
-    const lonRef = (lonRefTag && (lonRefTag.value ?? lonRefTag.description ?? lonRefTag)) || null;
-    
-    // Try to parse
-    let lat = parseDmsArrayToDecimal(rawLat, latRef);
-    let lon = parseDmsArrayToDecimal(rawLon, lonRef);
-    
-    // If that failed, maybe the tags hold a single decimal number in description
-    if((isNaN(lat) || isNaN(lon)) && typeof rawLat === 'string' && typeof rawLon === 'string'){
-      const fa = parseFloat(rawLat.replace(',', '.'));
-      const fb = parseFloat(rawLon.replace(',', '.'));
-      if(!isNaN(fa) && !isNaN(fb)){ lat = fa; lon = fb; }
-    }
-    
-    const latEl = document.getElementById('lat');
-    const lonEl = document.getElementById('lon');
-    
-    if(!isNaN(lat) && !isNaN(lon)){
-      latEl.value = lat.toFixed(6);
-      lonEl.value = lon.toFixed(6);
-      // center and set marker
-      if(typeof initMap === 'function' && typeof setMarker === 'function'){
-        initMap();
-        setMarker(lat, lon);
-      }
-    } else {
-      // fallback: clear fields, reset map view
-      latEl.value = '';
-      lonEl.value = '';
-      if(typeof initMap === 'function'){
-        initMap();
-        if(map && typeof map.setView === 'function') map.setView([0,0], 2);
-      }
-    }
-  }
-  
-  // --- End of helpers ---
-  </script>
+  <script src="https://cdn.jsdelivr.net/npm/exifreader@4.15.0/dist/exif-reader.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/piexifjs@1.0.6/piexif.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+  <script src="app.js?v=2.1.2"></script>
 </body>
 </html>

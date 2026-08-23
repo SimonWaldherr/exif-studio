@@ -1,9 +1,18 @@
 {
-  "name": "EXIF Studio",
+  "name": "EXIF Studio 2.0 — Next Gen",
   "short_name": "EXIF Studio",
-  "start_url": ".",
+  "description": "Private Bildmetadaten lokal prüfen, bearbeiten und exportieren.",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#0c0f14",
-  "theme_color": "#0c0f14",
-  "icons": []
+  "background_color": "#090d18",
+  "theme_color": "#0b1020",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }
